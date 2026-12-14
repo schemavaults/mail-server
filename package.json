@@ -9,6 +9,7 @@
     "@codemirror/lint": "6.9.5",
     "@codemirror/state": "6.6.0",
     "@codemirror/view": "6.41.1",
+    "@modelcontextprotocol/server": "2.5.0",
     "@react-email/components": "1.0.11",
     "@react-email/render": "2.0.5",
     "@schemavaults/auth-react-provider": "0.20.21",
@@ -33,6 +34,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
     "@types/bun": "1.4.5",
     "@types/nodemailer": "^8.0.1",
     "@types/react": "19.3.0",
