@@ -79,8 +79,10 @@ describe("api-scopes.json", () => {
   });
 
   it("lets dynamically registered clients have only the MCP tools' scopes", () => {
-    // Every tool only reads, so a dynamic client can never be granted a
-    // scope that sends mail or changes anything.
+    // Every tool but send_email only reads, so the one change a dynamic
+    // client can be granted is sending mail (`mail:send`, which send_email
+    // only uses after the user approved the email); never a scope that
+    // changes the server's lists, keys, transports or settings.
     const dynamic = manifest.scopes
       .filter((entry) => entry.allow_dynamic_clients === true)
       .map((entry) => entry.scope)
@@ -90,6 +92,7 @@ describe("api-scopes.json", () => {
     );
     expect(dynamic).toEqual([
       "mail:mailing-lists.read",
+      "mail:send",
       "mail:subscribers.read",
       "mail:templates.read",
       "mail:test-emails.read",

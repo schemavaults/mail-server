@@ -197,9 +197,10 @@ export default function McpClientView({
             lists, email templates, test emails and mail transports in plain
             language: &ldquo;who is on the newsletter?&rdquo;, &ldquo;show me
             the password reset email&rdquo;, &ldquo;what did the last test
-            email say?&rdquo;. Each person signs in with their own account,
-            and only admins get in. The tools are read-only: none sends email
-            or changes anything.
+            email say?&rdquo;, and have it send email once you approve it.
+            Each person signs in with their own account, and only admins get
+            in. Every tool only reads except <code>send_email</code>, and no
+            tool changes your lists, templates, transports or settings.
           </p>
 
           <Card>
@@ -364,9 +365,16 @@ export default function McpClientView({
                   model provider like anything else you give it.
                 </li>
                 <li>
-                  The tools only read, but a connected agent holds your admin
-                  sign-in for this mail server. Sign it out when it no longer
-                  needs access.
+                  <code>send_email</code> sends real email. The agent is told
+                  to show you each email and ask your permission before
+                  sending it, and clients that support it also show you a
+                  confirmation from the mail server: nothing is sent unless
+                  you accept. Leave <code>mail:send</code> unticked when you
+                  sign in if the agent should only read.
+                </li>
+                <li>
+                  A connected agent holds your admin sign-in for this mail
+                  server. Sign it out when it no longer needs access.
                 </li>
                 <li>
                   API keys (<code>svlts_mail_pk_…</code>) don&apos;t work

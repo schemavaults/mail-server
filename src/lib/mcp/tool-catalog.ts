@@ -1,7 +1,8 @@
 // The MCP tools, as /admin/mcp lists them for people (client-safe), with the
 // API scope each requires. The descriptions models read live with the tools
 // (./*-tools.ts), which take their scope from here; a test keeps the two
-// name lists equal. Every tool only reads.
+// name lists equal. Every tool only reads except send_email, which sends an
+// email once the user has approved it.
 
 import type { ScopeDefinition } from "@schemavaults/auth-common/scopes";
 import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
@@ -65,6 +66,12 @@ export const MCP_TOOL_CATALOG: readonly McpToolSummary[] = [
     summary:
       "The mail transports, and which are configured, enabled and the default. Read-only: transports are changed in the admin console.",
     scope: mailServerApiScopes.transportsRead,
+  },
+  {
+    name: "send_email",
+    summary:
+      "Sends an email (a template or text + HTML) to addresses or a mailing list. The agent must show the user the email and ask their permission first; clients that support it also have the user confirm it before anything is sent.",
+    scope: mailServerApiScopes.send,
   },
 ];
 

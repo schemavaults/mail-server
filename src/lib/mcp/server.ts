@@ -12,6 +12,7 @@ import { getBrandConfig } from "@/lib/branding";
 import { MailingListRegistry, TestEmailsRegistry } from "@/lib/mail-db";
 import { ServerlessDatabase } from "@/lib/ServerlessDatabase";
 import { loadTransportStatuses } from "@/app/api/admin/transports/load-transport-statuses";
+import { dispatchPreparedSend, prepareSend } from "@/lib/send-request";
 import type { MailServerUser } from "@/lib/api/define-operation";
 import { authenticateMcpRequest, mcpAllowedOriginHostnames } from "./auth";
 import {
@@ -27,12 +28,17 @@ import {
   registerTransportTools,
   type LoadTransportStatuses,
 } from "./transport-tools";
+import {
+  registerSendEmailTools,
+  type McpEmailSender,
+} from "./send-email-tools";
 
-/** Where the tools read their data (the database; fakes in tests). */
+/** Where the tools read their data and send email (the database and transports; fakes in tests). */
 export interface McpToolDataSources {
   withMailingListReader: WithMailingListReader;
   withTestEmailReader: WithTestEmailReader;
   loadTransportStatuses: LoadTransportStatuses;
+  emailSender: McpEmailSender;
 }
 
 /** A fresh MCP server instance with every tool registered. */
@@ -48,11 +54,12 @@ export function createMailServerMcpServer(
     },
     {
       instructions:
-        `Read-only access to the ${brandName} mail server: its mailing lists, email templates, captured test emails and mail transports. No tool sends email or changes anything. ` +
+        `The ${brandName} mail server: read its mailing lists, email templates, captured test emails and mail transports, and send email. send_email is the only tool that changes anything: before every send, show the user the complete email and ask for their explicit permission, and never send without it. ` +
         "Mailing lists: a list's members are its subscribers minus those who unsubscribed, exactly the addresses a send to the list reaches. Start with list_mailing_lists; list_mailing_list_members shows who is in one list, and find_subscriber_memberships shows which lists one address is in. " +
         "Templates: list_email_templates describes each template and its props; render_email_template renders one to the HTML and text an email would carry. " +
         "Test emails: emails sent through the test-database transport are stored instead of delivered; list_test_emails pages through them and read_test_email shows one in full. " +
         "list_mail_transports shows which transports are configured, enabled and the default. " +
+        "Sending: render a template with render_email_template and check a mailing list's members with list_mailing_list_members, so the user sees what they approve; send_email then sends it (clients that support elicitation are also asked to have the user confirm it). " +
         "Results can contain email addresses and message content, which are personal data: use them only for the task at hand.",
     },
   );
@@ -60,6 +67,11 @@ export function createMailServerMcpServer(
   registerTemplateTools(server);
   registerTestEmailTools(server, sources.withTestEmailReader);
   registerTransportTools(server, sources.loadTransportStatuses);
+  registerSendEmailTools(
+    server,
+    sources.emailSender,
+    sources.withMailingListReader,
+  );
   return server;
 }
 
@@ -76,6 +88,16 @@ const databaseDataSources: McpToolDataSources = {
   loadTransportStatuses: async () => {
     await using dbh = ServerlessDatabase.getAsyncResource();
     return await loadTransportStatuses(dbh);
+  },
+  // Sends as an administrator (the MCP caller always is one): no API-key
+  // scopes, the send log records no API key, exactly like an admin's
+  // POST /api/send.
+  emailSender: {
+    prepare: (body) => prepareSend(body, { apiKeyId: null }),
+    send: (prepared, { uid, clientId }) =>
+      dispatchPreparedSend(prepared, {
+        logSource: `mcp:send_email uid=${uid ?? "unknown"} client=${clientId}`,
+      }),
   },
 };
 
@@ -101,6 +123,7 @@ export function createMcpApp(
       options.withTestEmailReader ?? databaseDataSources.withTestEmailReader,
     loadTransportStatuses:
       options.loadTransportStatuses ?? databaseDataSources.loadTransportStatuses,
+    emailSender: options.emailSender ?? databaseDataSources.emailSender,
   };
   const handler = createMcpHandler(
     () => createMailServerMcpServer(sources),

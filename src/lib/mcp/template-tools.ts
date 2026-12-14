@@ -22,7 +22,8 @@ import {
 // for and takes, and what it renders to. Rendering sends nothing. Both
 // require `mail:templates.read` (./tool-catalog.ts).
 
-const TEMPLATE_IDS = Object.keys(EmailTemplatesCatalog) as [
+/** Every template's ID: the `template_id` the tools accept. */
+export const TEMPLATE_IDS = Object.keys(EmailTemplatesCatalog) as [
   EmailTemplateId,
   ...EmailTemplateId[],
 ];

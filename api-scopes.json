@@ -4,7 +4,7 @@
     {
       "scope": "mail:send",
       "description": "Send email, including to mailing lists",
-      "allow_dynamic_clients": false
+      "allow_dynamic_clients": true
     },
     {
       "scope": "mail:templates.read",

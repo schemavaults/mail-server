@@ -36,7 +36,7 @@ const USER_TOKEN = "non-admin-access-token";
 const scopedToken = (scopes: readonly string[]) => `scoped:${scopes.join(",")}`;
 /** Every MCP tool's scope, in MCP_TOOL_CATALOG order. */
 const MCP_SCOPES =
-  "mail:mailing-lists.read mail:subscribers.read mail:templates.read mail:test-emails.read mail:transports.read";
+  "mail:mailing-lists.read mail:subscribers.read mail:templates.read mail:test-emails.read mail:transports.read mail:send";
 const API_KEY = "svlts_mail_pk_some-api-key";
 
 const NEWSLETTER = "11111111-1111-4111-8111-111111111111";
@@ -143,6 +143,27 @@ const TOOL_ARGUMENTS: Record<string, Record<string, unknown>> = {
   list_test_emails: {},
   read_test_email: { test_email_id: "44444444-4444-4444-8444-444444444444" },
   list_mail_transports: {},
+  send_email: {
+    user_approved: true,
+    to: ["alice@example.com"],
+    subject: "Hello",
+    text: "Hello Alice",
+    html: "<p>Hello Alice</p>",
+  },
+};
+
+/** Sends nothing: send_email's own tests are ./mcp-send-email-tool.test.ts. */
+const fakeEmailSender: McpToolDataSources["emailSender"] = {
+  prepare: async (body) => ({
+    body,
+    apiKeyId: null,
+    dryRun: false,
+    transportId: "test-database-transport",
+    from: "Acme <noreply@acme.test>",
+    to: body.to,
+    mailingListId: null,
+  }),
+  send: async () => {},
 };
 
 const DATA_SOURCES: McpToolDataSources = {
@@ -150,6 +171,7 @@ const DATA_SOURCES: McpToolDataSources = {
   withTestEmailReader: async (read) =>
     await read({ listEmails: async () => [], getEmail: async () => null }),
   loadTransportStatuses: async () => [],
+  emailSender: fakeEmailSender,
 };
 
 const app = createMcpApp({
@@ -520,7 +542,7 @@ describe.each(ERAS)("/mcp tools, $era client", ({ negotiated, options }) => {
     expect(client.getServerVersion()).toMatchObject({ name: "mail-server" });
   });
 
-  test("lists eight read-only tools, all on /admin/mcp", async () => {
+  test("lists nine tools, all on /admin/mcp, all read-only but send_email", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "find_subscriber_memberships",
@@ -531,13 +553,15 @@ describe.each(ERAS)("/mcp tools, $era client", ({ negotiated, options }) => {
       "list_test_emails",
       "read_test_email",
       "render_email_template",
+      "send_email",
     ]);
     expect(MCP_TOOL_CATALOG.map((tool) => tool.name).sort()).toEqual(
       tools.map((tool) => tool.name).sort(),
     );
     for (const tool of tools) {
-      expect(tool.annotations?.readOnlyHint).toBe(true);
-      expect(tool.annotations?.destructiveHint).toBe(false);
+      const sends = tool.name === "send_email";
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(!sends);
+      expect(tool.annotations?.destructiveHint, tool.name).toBe(sends);
       expect(tool.outputSchema).toBeDefined();
     }
   });
