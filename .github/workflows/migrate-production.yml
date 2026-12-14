@@ -3,9 +3,6 @@ name: Run Production Migrations
 on:
   workflow_call:
 
-env:
-  BUN_VERSION: 1.4.5
-
 jobs:
   migrate:
     runs-on: ubuntu-latest
@@ -13,9 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Installs the Bun pinned by package.json's packageManager field,
+      # the single source of the app's Bun version.
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
 
       - uses: actions/setup-node@v5
         with:

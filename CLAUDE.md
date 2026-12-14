@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Development Commands
 
-All commands use **Bun** as the package manager and runtime.
+All commands use **Bun** as the package manager and runtime. Its version is pinned in ONE place, `package.json`'s `packageManager` field (`bun@x.y.z`): the GitHub workflows install it with `oven-sh/setup-bun`'s `bun-version-file: package.json`, so upgrading Bun means changing that field (and `@types/bun` to match), never the workflows.
 
 ```bash
 bun install                    # Install dependencies
