@@ -4,16 +4,24 @@ name: Sync API Scopes
 # auth server, as the API server SCHEMAVAULTS_API_SERVER_ID. Called by CI on
 # pushes to main; can also be run by hand from the Actions tab.
 #
+# Runs only when the repository is configured for it; otherwise the sync job
+# is skipped (with a notice naming what is missing), so forks and
+# deployments that sync another way pass. Configure, in the repository's
+# Settings > Secrets and variables > Actions:
+#   - variable SCHEMAVAULTS_API_SERVER_ID (required): this API server's ID on
+#     the auth server, e.g. schemavaults-mail
+#   - secret SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY (required): that API
+#     server's JWKS access key, the one the deployment uses
+#   - variable SCHEMAVAULTS_AUTH_SERVER_URL (optional): the auth server;
+#     defaults to production's, https://auth.schemavaults.com
+# Deployments not deployed by this CI (e.g. a white-labelled Vercel project)
+# can sync from their own production build instead: SYNC_API_SCOPES_ON_BUILD
+# (see scripts/sync-api-scopes-on-build.ts).
+#
 # The sync is additive: it creates missing scopes and updates descriptions and
 # allow_dynamic_clients, but never deletes a scope. A scope removed from the
 # manifest is reported as "not in manifest" and must be deleted in the auth
 # server console.
-#
-# Needs the repository secret SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY (the
-# API server's JWKS access key, the one the deployment uses). The optional
-# repository variables SCHEMAVAULTS_API_SERVER_ID and
-# SCHEMAVAULTS_AUTH_SERVER_URL override the defaults below for white-label
-# deployments.
 
 on:
   workflow_call:
@@ -25,7 +33,39 @@ on:
         default: false
 
 jobs:
+  configuration:
+    name: Check the scope sync settings
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+
+    steps:
+      # Secrets cannot appear in a job's `if`, so this job reports whether
+      # the required settings are present (never their values).
+      - id: check
+        env:
+          HAS_API_SERVER_ID: ${{ vars.SCHEMAVAULTS_API_SERVER_ID != '' }}
+          HAS_JWKS_ACCESS_PRIVATE_KEY: ${{ secrets.SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY != '' }}
+        run: |
+          missing=()
+          if [ "$HAS_API_SERVER_ID" != "true" ]; then
+            missing+=("the variable SCHEMAVAULTS_API_SERVER_ID")
+          fi
+          if [ "$HAS_JWKS_ACCESS_PRIVATE_KEY" != "true" ]; then
+            missing+=("the secret SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY")
+          fi
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            joined=$(printf '%s and ' "${missing[@]}")
+            joined=${joined% and }
+            echo "::notice title=API scopes not synced::Not syncing api-scopes.json to the auth server, because this repository does not set ${joined} (Settings > Secrets and variables > Actions)."
+          fi
+
   sync-scopes:
+    needs: configuration
+    if: needs.configuration.outputs.configured == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -48,13 +88,14 @@ jobs:
       - name: Sync api-scopes.json to the auth server
         env:
           SCHEMAVAULTS_APP_ENVIRONMENT: production
-          SCHEMAVAULTS_API_SERVER_ID: ${{ vars.SCHEMAVAULTS_API_SERVER_ID || 'schemavaults-mail' }}
-          SCHEMAVAULTS_AUTH_SERVER_URL: ${{ vars.SCHEMAVAULTS_AUTH_SERVER_URL || 'https://auth.schemavaults.com' }}
+          SCHEMAVAULTS_API_SERVER_ID: ${{ vars.SCHEMAVAULTS_API_SERVER_ID }}
+          SCHEMAVAULTS_AUTH_SERVER_URL: ${{ vars.SCHEMAVAULTS_AUTH_SERVER_URL }}
           SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY: ${{ secrets.SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: |
-          if [ -z "$SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY" ]; then
-            echo "::error::The SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY secret is not set; cannot sync the API scopes."
-            exit 1
+          # An unset repository variable arrives as an empty string, which the
+          # SDK would refuse as a URL; unset, it uses production's auth server.
+          if [ -z "$SCHEMAVAULTS_AUTH_SERVER_URL" ]; then
+            unset SCHEMAVAULTS_AUTH_SERVER_URL
           fi
           bun run scopes:sync $DRY_RUN

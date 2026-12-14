@@ -26,7 +26,7 @@ commands: **`/admin/mcp`** ("Connect an AI agent (MCP)" on the dashboard).
 | `list_mailing_list_members` | Who is in one list. Default: active members. `status: "unsubscribed"` or `"all"` widens it. Paged (`limit` up to 250, default 100; follow `next_offset`). | `mail:subscribers.read` |
 | `find_subscriber_memberships` | Which lists one email address is in (case-insensitive), and whether it is still active in each. | `mail:subscribers.read` |
 
-The scopes are defined in `api-scopes.json` (synced to the auth server by CI)
+The scopes are defined in `api-scopes.json` (synced to the auth server; see setup step 4)
 and `src/lib/mail-server-api-scopes.ts`. Connecting and listing the tools need
 no scope; a call to a tool whose scope the token lacks is answered with HTTP
 `403` and `WWW-Authenticate: Bearer error="insufficient_scope",
@@ -93,10 +93,15 @@ On the SchemaVaults auth server, open this mail server's API server (its ID is
 3. Make sure everyone who should connect has the **admin** flag. Others get
    `403 Administrator access required`.
 4. **The API scopes must exist on the auth server.** CI syncs `api-scopes.json`
-   on every push to `main` (see the `sync-scopes` job). The manifest lets
-   dynamically registered clients be granted only the tools' scopes
-   (`allow_dynamic_clients: true` on `mail:mailing-lists.read` and
-   `mail:subscribers.read`); an agent registered that way can't be granted the
+   on every push to `main` once the repository sets the variable
+   `SCHEMAVAULTS_API_SERVER_ID` and the secret
+   `SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY` (the `sync-scopes` job). A
+   deployment CI does not deploy, such as a white-labelled Vercel project,
+   sets `SYNC_API_SCOPES_ON_BUILD=true` instead, and its Production build
+   syncs them. The manifest lets dynamically registered clients be granted
+   only the tools' scopes (`allow_dynamic_clients: true` on
+   `mail:mailing-lists.read` and `mail:subscribers.read`); an agent
+   registered that way can't be granted the
    admin console's other scopes (API keys, settings, sending). A pre-registered
    client is limited by its app's scope allowances on the auth server instead.
 
