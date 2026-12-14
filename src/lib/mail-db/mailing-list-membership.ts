@@ -43,6 +43,51 @@ export interface MailingListMembership {
   unsubscribed: UnsubscribedMailingListSubscriber[];
 }
 
+/** Whether a subscriber is still in the list. */
+export type MailingListSubscriberStatusKind = "active" | "unsubscribed";
+
+/** One subscriber of a list, with whether it is still a member. */
+export interface MailingListSubscriberStatus {
+  email: string;
+  /** "unsubscribed" addresses are skipped by sends to the list. */
+  status: MailingListSubscriberStatusKind;
+  /** When the address subscribed (Unix ms). */
+  subscribe_time: number;
+  /** The address's latest unsubscribe from the list (Unix ms); null while active. */
+  unsubscribe_time: number | null;
+}
+
+/**
+ * Every subscriber of one list with its status, most recently subscribed
+ * first (an active member before an unsubscribed one on a tie).
+ */
+export function listSubscriberStatuses(
+  membership: MailingListMembership,
+): MailingListSubscriberStatus[] {
+  return [
+    ...membership.members.map(
+      ({ email, subscribe_time }): MailingListSubscriberStatus => ({
+        email,
+        status: "active",
+        subscribe_time,
+        unsubscribe_time: null,
+      }),
+    ),
+    ...membership.unsubscribed.map(
+      ({
+        email,
+        subscribe_time,
+        unsubscribe_time,
+      }): MailingListSubscriberStatus => ({
+        email,
+        status: "unsubscribed",
+        subscribe_time,
+        unsubscribe_time,
+      }),
+    ),
+  ].sort((a, b) => b.subscribe_time - a.subscribe_time);
+}
+
 /**
  * Splits ONE mailing list's subscriber rows into active members and
  * unsubscribed subscribers. Each address appears once (the most recent

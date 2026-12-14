@@ -19,6 +19,7 @@ import {
   type PendingSubscription,
 } from "./pending-subscriptions-table";
 import {
+  listSubscriberStatuses,
   resolveMailingListMembership,
   type MailingListMembership,
   type MembershipUnsubscribeRow,
@@ -318,27 +319,14 @@ export class MailingListRegistry implements IMailingListRegistry {
     for (const [mailing_list_id, subscribers] of groupByMailingList(
       this.parseSubscriberRows(subscriberRows),
     )) {
-      const { members, unsubscribed } = resolveMailingListMembership(
-        subscribers,
-        unsubscribesByList.get(mailing_list_id) ?? [],
+      const statuses = listSubscriberStatuses(
+        resolveMailingListMembership(
+          subscribers,
+          unsubscribesByList.get(mailing_list_id) ?? [],
+        ),
       );
-      for (const member of members) {
-        memberships.push({
-          mailing_list_id,
-          email: member.email,
-          status: "active",
-          subscribe_time: member.subscribe_time,
-          unsubscribe_time: null,
-        });
-      }
-      for (const subscriber of unsubscribed) {
-        memberships.push({
-          mailing_list_id,
-          email: subscriber.email,
-          status: "unsubscribed",
-          subscribe_time: subscriber.subscribe_time,
-          unsubscribe_time: subscriber.unsubscribe_time,
-        });
+      for (const status of statuses) {
+        memberships.push({ mailing_list_id, ...status });
       }
     }
     return memberships.sort((a, b) => a.subscribe_time - b.subscribe_time);

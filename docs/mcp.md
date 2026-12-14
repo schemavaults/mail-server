@@ -25,10 +25,11 @@ commands: **`/admin/mcp`** ("Connect an AI agent (MCP)" on the dashboard).
 
 **Membership** means exactly who a send to the list reaches: the list's
 subscribers minus every address that has unsubscribed from it (compared
-case-insensitively). Unsubscribing never deletes the subscriber row, so the raw
-`GET /api/mailing-lists/subscribers` and the `/admin/subscribers/...` page still
-show unsubscribed addresses; the MCP tools and `/api/send` don't count them.
-The rule lives in one place, `src/lib/mail-db/mailing-list-membership.ts`.
+case-insensitively). Unsubscribing never deletes the subscriber row; the MCP
+tools, `/api/send`, `GET /api/mailing-lists/subscribers` and the
+`/admin/subscribers/...` page all apply the same rule, and the last two list
+unsubscribed addresses too, marked `unsubscribed`. The rule lives in one place,
+`src/lib/mail-db/mailing-list-membership.ts`.
 
 Results contain subscribers' email addresses. They go to the model provider of
 whichever agent you connect, like anything else you paste into it.

@@ -1,17 +1,14 @@
 import type { MailingListDefinition } from "@/lib/mailing-list-definition";
 import type { MailingListSubscriber } from "./mailing-list-subscriber-table";
-import type { MailingListMembership } from "./mailing-list-membership";
+import type {
+  MailingListMembership,
+  MailingListSubscriberStatus,
+} from "./mailing-list-membership";
 import type { PendingSubscription } from "./pending-subscriptions-table";
 
 /** One mailing list an address subscribed to, and whether it is still in it. */
-export interface SubscriberMembership {
+export interface SubscriberMembership extends MailingListSubscriberStatus {
   mailing_list_id: MailingListDefinition["mailing_list_id"];
-  email: string;
-  /** "unsubscribed" addresses are skipped by sends to the list. */
-  status: "active" | "unsubscribed";
-  subscribe_time: number;
-  /** The address's latest unsubscribe from the list; null while active. */
-  unsubscribe_time: number | null;
 }
 
 export interface CreatePendingSubscriptionInput {

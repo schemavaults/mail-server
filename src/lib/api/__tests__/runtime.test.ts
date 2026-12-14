@@ -95,6 +95,9 @@ const adminTemplates = await import("@/app/api/admin/templates/route");
 const templates = await import("@/app/api/templates/route");
 const unsubscribe = await import("@/app/api/mailing-lists/unsubscribe/route");
 const join = await import("@/app/api/mailing-lists/join/route");
+const subscribers = await import(
+  "@/app/api/mailing-lists/subscribers/route"
+);
 const allowlist = await import(
   "@/app/api/admin/api-keys/[api_key_id]/allowlist/route"
 );
@@ -225,6 +228,36 @@ describe("email send stats", () => {
     );
     expect(status).toBe(400);
     expect(body.error).toBe("too_many_buckets");
+  });
+});
+
+describe("mailing list subscribers", () => {
+  const LIST_ID = "6f9d2a1e-3b4c-4d5e-8f60-718293a4b5c6";
+
+  async function list(query: string, token: string = ADMIN_TOKEN) {
+    const res = await subscribers.GET(
+      request(`/api/mailing-lists/subscribers?${query}`, { token }),
+    );
+    return { status: res.status, body: await json(res) };
+  }
+
+  it("are admin-only", async () => {
+    const { status } = await list(`mailing_list_id=${LIST_ID}`, USER_TOKEN);
+    expect(status).toBe(403);
+  });
+
+  it("refuse an unknown status filter", async () => {
+    const { status, body } = await list(
+      `mailing_list_id=${LIST_ID}&status=removed`,
+    );
+    expect(status).toBe(400);
+    expect(body.error).toBe("validation_error");
+  });
+
+  it("require a mailing list ID", async () => {
+    const { status, body } = await list("status=active");
+    expect(status).toBe(400);
+    expect(body.error).toBe("validation_error");
   });
 });
 

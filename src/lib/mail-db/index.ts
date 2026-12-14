@@ -38,6 +38,8 @@ export type { MailingListUnsubscribeRecord } from "./mailing-list-unsubscribe-re
 export type {
   MailingListMember,
   MailingListMembership,
+  MailingListSubscriberStatus,
+  MailingListSubscriberStatusKind,
   UnsubscribedMailingListSubscriber,
 } from "./mailing-list-membership";
 export type { SubscriberMembership } from "./IMailingListRegistry";

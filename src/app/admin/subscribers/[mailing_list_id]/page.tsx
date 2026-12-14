@@ -2,7 +2,8 @@ import "server-only";
 
 import type { ReactElement } from "react";
 import { MailingListRegistry } from "@/lib/mail-db";
-import type { MailingListSubscriber } from "@/lib/mail-db";
+import type { MailingListSubscriberStatus } from "@/lib/mail-db";
+import { listSubscriberStatuses } from "@/lib/mail-db/mailing-list-membership";
 import type { MailingListDefinition } from "@/lib/mailing-list-definition";
 import { withAdminServerComponentRouteGuard } from "@/lib/withAdminRouteGuard";
 import SubscribersClientView from "./subscribers-client-view";
@@ -19,13 +20,17 @@ export default async function SubscribersPage({
     async function SubscribersServerComponent({ dbh }): Promise<ReactElement> {
       const mailRegistry = new MailingListRegistry(dbh);
 
-      let subscribers: readonly MailingListSubscriber[] = [];
+      let subscribers: MailingListSubscriberStatus[] = [];
+      let loadError: string | null = null;
       let mailingListName: string = mailing_list_id;
 
       try {
-        subscribers = await mailRegistry.listSubscribers(mailing_list_id);
+        subscribers = listSubscriberStatuses(
+          await mailRegistry.getMailingListMembership(mailing_list_id),
+        );
       } catch (e: unknown) {
         console.error("Failed to load subscribers: ", e);
+        loadError = "Failed to load this mailing list's subscribers!";
       }
 
       try {
@@ -41,8 +46,8 @@ export default async function SubscribersPage({
       return (
         <SubscribersClientView
           mailing_list_name={mailingListName}
-          mailing_list_id={mailing_list_id}
           subscribers={subscribers}
+          loadError={loadError}
         />
       );
     },
