@@ -1,7 +1,11 @@
+// Relative import with an explicit extension (no `@/` alias): next.config.ts
+// imports this module to inline the brand into the build for
+// app/global-error.tsx (see src/lib/build-time-branding.ts), and the config
+// is loaded outside the bundler, by Node's own TypeScript resolver.
 import {
   getEmailBrand,
   type EmailBrand,
-} from "@/email-templates/brand";
+} from "../email-templates/brand.ts";
 
 /**
  * Full white-label brand configuration for the web app, resolved server-side
