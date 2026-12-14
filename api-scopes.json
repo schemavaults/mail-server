@@ -1,0 +1,85 @@
+{
+  "$schema": "https://auth.schemavaults.com/json-schema/api-server-scopes.json",
+  "scopes": [
+    {
+      "scope": "mail:send",
+      "description": "Send email, including to mailing lists",
+      "allow_dynamic_clients": true
+    },
+    {
+      "scope": "mail:templates.read",
+      "description": "View the email templates and render previews of them",
+      "allow_dynamic_clients": true
+    },
+    {
+      "scope": "mail:mailing-lists.read",
+      "description": "View every mailing list, private ones included, and how many people are in each",
+      "allow_dynamic_clients": true
+    },
+    {
+      "scope": "mail:mailing-lists.write",
+      "description": "Create mailing lists",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:subscribers.read",
+      "description": "View the email addresses subscribed to mailing lists, and who unsubscribed",
+      "allow_dynamic_clients": true
+    },
+    {
+      "scope": "mail:test-emails.read",
+      "description": "Read the emails captured by the test transport, content included",
+      "allow_dynamic_clients": true
+    },
+    {
+      "scope": "mail:send-log.read",
+      "description": "View the email send log and email traffic statistics",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:api-keys.read",
+      "description": "View the API keys and the recipients, senders and transports each may use",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:api-keys.write",
+      "description": "Create, rename and revoke API keys, and change the recipients, senders and transports each may use",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:transports.read",
+      "description": "View the mail transports and which of them are enabled",
+      "allow_dynamic_clients": true
+    },
+    {
+      "scope": "mail:transports.write",
+      "description": "Enable or disable mail transports",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:cors-origins.read",
+      "description": "View the web origins allowed to call the API from a browser",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:cors-origins.write",
+      "description": "Allow or remove the web origins that may call the API from a browser",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:branding.write",
+      "description": "Upload or remove the custom logo and favicon",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:settings.read",
+      "description": "View the deployment settings",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:settings.write",
+      "description": "Change the deployment settings",
+      "allow_dynamic_clients": false
+    }
+  ]
+}

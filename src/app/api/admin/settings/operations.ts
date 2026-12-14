@@ -2,6 +2,7 @@ import "server-only";
 
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest, internalError } from "@/lib/api/errors";
 import {
   dataMessageResponse,
@@ -23,7 +24,7 @@ export const getDeploymentSettings = defineOperation({
   operationId: "getDeploymentSettings",
   tags: [OPENAPI_TAGS.adminSettings],
   summary: "Read the deployment settings",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.settingsRead),
   responses: {
     200: dataResponse("The deployment settings.", deploymentSettingsSchema),
     ...errorResponses({
@@ -53,7 +54,7 @@ export const updateDeploymentSettings = defineOperation({
   summary: "Change the deployment settings",
   description:
     "Changes the given deployment settings; omitted settings keep their values. `default_time_zone` sets the IANA time zone the admin pages show times in and email traffic is grouped by (null = each viewer's browser time zone); it must be known to both the runtime and the database.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.settingsWrite),
   request: {
     body: {
       contentType: "application/json",

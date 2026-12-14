@@ -158,3 +158,15 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/migrate-production.yml
     secrets: inherit
+
+  # Defines api-scopes.json's scopes on the auth server, when the repository
+  # sets SCHEMAVAULTS_API_SERVER_ID and SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY
+  # (skipped otherwise; see sync-api-scopes.yml). Deliberately not waiting for
+  # `build`: the deployment that starts requiring a new scope begins with this
+  # push too, so the scope should exist on the auth server as early as
+  # possible. The sync only adds and updates scopes (never deletes), and the
+  # manifest was already checked by the pull request's unit tests.
+  sync-scopes:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/sync-api-scopes.yml
+    secrets: inherit

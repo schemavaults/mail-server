@@ -12,7 +12,9 @@ import {
   createSchemaVaultsAuthResolvers,
   SCHEMAVAULTS_AUTH_RESOLVER_ERROR_CODES,
 } from "@schemavaults/auth-server-sdk/openapi-operations";
+import { formatScope } from "@schemavaults/auth-common/scopes";
 import { getAppId } from "@/lib/getAppId";
+import { MAIL_API_KEY_SCOPES } from "@/lib/mail-server-api-scopes";
 import { extractBearerToken } from "@/lib/api-keys/extractBearerToken";
 import { API_KEY_PREFIX } from "@/lib/api-keys/API_KEY_PREFIX";
 import { validateApiKeyFromRequest } from "@/lib/api-keys/validateApiKeyFromRequest";
@@ -86,12 +88,17 @@ function adminAccessTokenResolver(schemeName: string): MailServerAuthResolver {
   };
 }
 
+/** The space-delimited scope of every API-key principal. */
+const API_KEY_SCOPE: string = formatScope(MAIL_API_KEY_SCOPES);
+
 /**
  * Resolves a mail-server API key presented as `Authorization: Bearer
  * svlts_mail_pk_...`. Any other (or no) bearer credential yields null, so
  * the admin access-token resolvers get their turn; a key-shaped credential
  * that is unknown or revoked is refused outright. The key's ID travels as
- * the principal's `clientId` (see `apiKeyIdOf`).
+ * the principal's `clientId` (see `apiKeyIdOf`), and its `scope` is the
+ * fixed set every key holds (MAIL_API_KEY_SCOPES), which the operations'
+ * `requiredScopes` are checked against like a token's.
  */
 const resolveMailApiKey: MailServerAuthResolver = async (c, scheme) => {
   const token = extractBearerToken(c.req.raw);
@@ -111,7 +118,7 @@ const resolveMailApiKey: MailServerAuthResolver = async (c, scheme) => {
     scheme: scheme.name,
     user: null,
     isAdmin: false,
-    scope: null,
+    scope: API_KEY_SCOPE,
     clientId: result.record.api_key_id,
   } satisfies AuthPrincipal<MailServerUser>;
 };

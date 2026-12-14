@@ -12,3 +12,11 @@ export type {
 
 export { isValidTemplateId } from "./isValidTemplateId";
 export { emailTemplateIdSchema } from "./EmailTemplateIdSchema";
+export {
+  listEmailTemplateSummaries,
+  renderEmailTemplate,
+} from "./renderEmailTemplate";
+export type {
+  EmailTemplateSummary,
+  RenderedEmailTemplate,
+} from "./renderEmailTemplate";

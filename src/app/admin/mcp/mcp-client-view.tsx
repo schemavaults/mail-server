@@ -194,10 +194,13 @@ export default function McpClientView({
           <p className="text-sm text-muted-foreground">
             This mail server is an MCP server. Connect Claude Code, claude.ai,
             Claude Desktop or another MCP client, and ask about your mailing
-            lists in plain language: &ldquo;who is on the newsletter?&rdquo;,
-            &ldquo;which lists is alice@example.com on?&rdquo;. Each person
-            signs in with their own account, and only admins get in. The tools
-            are read-only.
+            lists, email templates, test emails and mail transports in plain
+            language: &ldquo;who is on the newsletter?&rdquo;, &ldquo;show me
+            the password reset email&rdquo;, &ldquo;what did the last test
+            email say?&rdquo;, and have it send email once you approve it.
+            Each person signs in with their own account, and only admins get
+            in. Every tool only reads except <code>send_email</code>, and no
+            tool changes your lists, templates, transports or settings.
           </p>
 
           <Card>
@@ -326,7 +329,10 @@ export default function McpClientView({
               <CardTitle>Tools</CardTitle>
               <CardDescription>
                 A list&apos;s members are its subscribers minus those who
-                unsubscribed: exactly who a send to the list reaches.
+                unsubscribed: exactly who a send to the list reaches. Test
+                emails are the ones the test transport stored instead of
+                delivering. Each tool needs the permission (scope) shown,
+                which your agent asks for when you sign in.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -336,6 +342,10 @@ export default function McpClientView({
                     <code className="font-semibold">{tool.name}</code>
                     <span className="text-muted-foreground">
                       {tool.summary}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Requires <code>{tool.scope.scope}</code>:{" "}
+                      {tool.scope.description}
                     </span>
                   </li>
                 ))}
@@ -350,14 +360,21 @@ export default function McpClientView({
             <CardContent>
               <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
                 <li>
-                  Results contain subscribers&apos; email addresses. They go
-                  to your agent&apos;s model provider like anything else you
-                  give it.
+                  Results contain subscribers&apos; email addresses, and test
+                  emails their full content. They go to your agent&apos;s
+                  model provider like anything else you give it.
                 </li>
                 <li>
-                  The tools only read, but a connected agent holds your admin
-                  sign-in for this mail server. Sign it out when it no longer
-                  needs access.
+                  <code>send_email</code> sends real email. The agent is told
+                  to show you each email and ask your permission before
+                  sending it, and clients that support it also show you a
+                  confirmation from the mail server: nothing is sent unless
+                  you accept. Leave <code>mail:send</code> unticked when you
+                  sign in if the agent should only read.
+                </li>
+                <li>
+                  A connected agent holds your admin sign-in for this mail
+                  server. Sign it out when it no longer needs access.
                 </li>
                 <li>
                   API keys (<code>svlts_mail_pk_…</code>) don&apos;t work
@@ -368,6 +385,11 @@ export default function McpClientView({
                   account you signed in with isn&apos;t an admin;{" "}
                   <code>token_revoked</code> means you were signed out, so
                   sign in again.
+                </li>
+                <li>
+                  <code>403 insufficient_scope</code> means you didn&apos;t
+                  grant the tool&apos;s scope when you signed in: sign in
+                  again and grant it.
                 </li>
               </ul>
             </CardContent>

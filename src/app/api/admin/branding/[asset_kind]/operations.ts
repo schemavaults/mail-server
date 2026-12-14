@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest, internalError } from "@/lib/api/errors";
 import {
   dataMessageResponse,
@@ -45,7 +46,7 @@ export const uploadBrandingAsset = defineOperation({
   summary: "Upload a custom branding asset",
   description:
     "Multipart form upload with the image under the `file` field (max 1MB). Replaces any previously uploaded asset of the same kind.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.brandingWrite),
   request: {
     params,
     body: {
@@ -133,7 +134,7 @@ export const removeBrandingAsset = defineOperation({
   tags: [OPENAPI_TAGS.adminBranding],
   summary: "Remove a custom branding asset",
   description: "Reverts the app to the bundled default asset for the kind.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.brandingWrite),
   request: { params },
   responses: {
     200: messageResponse("The custom asset was removed."),

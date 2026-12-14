@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest, internalError } from "@/lib/api/errors";
 import { dataMessageResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -30,7 +31,7 @@ export const updateTransport = defineOperation({
   summary: "Enable or disable the test-database transport",
   description:
     "Toggles a transport's runtime kill switch. Only the fake-send `test-database-transport` supports this — it lets an admin stop fake sending in production without a redeploy. The real delivery transports (`resend`, `smtp`) are controlled by environment variables and reject this call.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.transportsWrite),
   request: {
     params: z.object({
       transport_id: mailTransportKindSchema.openapi({

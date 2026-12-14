@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -28,7 +29,7 @@ export const listEmailSendLog = defineOperation({
   summary: "List the email send log",
   description:
     "Lists every outbound send attempt (from /api/send and from the server itself, e.g. subscription confirmation emails), newest first: when the transport accepted each email, or the error if it was not delivered. Message content (subject, body, attachments, addresses) is never logged.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.sendLogRead),
   request: {
     query: z.object({
       limit: z.coerce

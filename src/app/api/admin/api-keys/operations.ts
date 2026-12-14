@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import {
   dataMessageResponse,
@@ -32,7 +33,7 @@ export const listApiKeys = defineOperation({
   operationId: "listApiKeys",
   tags: [OPENAPI_TAGS.adminApiKeys],
   summary: "List active API keys",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.apiKeysRead),
   responses: {
     200: dataResponse(
       "The active (non-revoked) API keys.",
@@ -61,7 +62,7 @@ export const createApiKey = defineOperation({
   summary: "Create an API key",
   description:
     "Creates a key with allow_any_audience=false and no scope entries, so it can send to nobody until its audience is configured. The plaintext token is returned exactly once.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.apiKeysWrite),
   request: {
     body: {
       contentType: "application/json",

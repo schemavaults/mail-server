@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { uuidParam } from "@/lib/api/params";
 import { errorResponses, messageResponse } from "@/lib/api/responses";
@@ -16,7 +17,7 @@ export const removeCorsOrigin = defineOperation({
   operationId: "removeCorsOrigin",
   tags: [OPENAPI_TAGS.adminCors],
   summary: "Remove an allowed CORS origin",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.corsOriginsWrite),
   request: {
     params: z.object({
       cors_origin_id: uuidParam(

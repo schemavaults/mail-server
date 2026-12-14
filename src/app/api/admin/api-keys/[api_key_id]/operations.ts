@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError, notFound } from "@/lib/api/errors";
 import { uuidParam } from "@/lib/api/params";
 import {
@@ -31,7 +32,7 @@ export const updateApiKey = defineOperation({
   summary: "Update an API key",
   description:
     "`name` renames the key's label; `allow_any_audience` toggles the key's permission to send to any recipient. The key's ID, secret and scope entries are unchanged either way.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.apiKeysWrite),
   request: {
     params,
     body: {
@@ -104,7 +105,7 @@ export const revokeApiKey = defineOperation({
   operationId: "revokeApiKey",
   tags: [OPENAPI_TAGS.adminApiKeys],
   summary: "Revoke an API key",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.apiKeysWrite),
   request: { params },
   responses: {
     200: messageResponse("The key was revoked."),

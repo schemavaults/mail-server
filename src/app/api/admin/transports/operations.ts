@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -19,7 +20,7 @@ export const listTransports = defineOperation({
   operationId: "listTransports",
   tags: [OPENAPI_TAGS.adminTransports],
   summary: "List mail transports with configured/default status",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.transportsRead),
   responses: {
     200: dataResponse(
       "The transports this server knows about.",
