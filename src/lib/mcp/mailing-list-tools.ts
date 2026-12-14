@@ -1,6 +1,11 @@
 import "server-only";
 
-import type { McpServer, ToolAnnotations } from "@modelcontextprotocol/server";
+import {
+  requireScopes,
+  type McpServer,
+  type ServerContext,
+  type ToolAnnotations,
+} from "@modelcontextprotocol/server";
 import { z } from "@/lib/zod-openapi";
 import type {
   MailingListMembership,
@@ -8,10 +13,17 @@ import type {
 } from "@/lib/mail-db";
 import type { IMailingListRegistry } from "@/lib/mail-db/IMailingListRegistry";
 import type { MailingListDefinition } from "@/lib/mailing-list-definition";
+import { mcpToolScope } from "./tool-catalog";
 
 // Read-only MCP tools answering "who is in each mailing list". Membership is
 // always the shared rule of mailing-list-membership.ts (subscribers minus
 // unsubscribed addresses): exactly who a send to the list reaches.
+//
+// Each tool requires the API scope MCP_TOOL_CATALOG names for it
+// (./tool-catalog.ts). A call whose token lacks it never reaches the tool:
+// the SDK answers HTTP 403 with an `insufficient_scope` challenge naming the
+// scope (`scopeChallenge`), so the MCP client can ask the user for it. The
+// tools check it again themselves and fail closed (`scopeRefusal`).
 
 /** The registry reads the tools need (a fake in tests). */
 export type McpMailingListReader = Pick<
@@ -209,6 +221,24 @@ const READ_FAILED = toolError(
   "Failed to read mailing lists from the database. Try again later.",
 );
 
+/**
+ * The scope gate of one tool: the SDK's `insufficient_scope` challenge, and
+ * the tool's own check of the same scope.
+ */
+function toolScope(tool: string) {
+  const { scope } = mcpToolScope(tool);
+  return {
+    scopeChallenge: requireScopes(scope),
+    /** A tool error when the call's token lacks the scope, else null. */
+    scopeRefusal: (ctx: ServerContext) =>
+      ctx.http?.authInfo?.scopes.includes(scope) === true
+        ? null
+        : toolError(
+            `This tool requires the '${scope}' scope, which your access token was not granted. Sign in again and grant it.`,
+          ),
+  };
+}
+
 // ---- registration -----------------------------------------------------------
 
 /** Registers the mailing list membership tools on `server`. */
@@ -216,6 +246,7 @@ export function registerMailingListTools(
   server: McpServer,
   withReader: WithMailingListReader,
 ): void {
+  const listsScope = toolScope("list_mailing_lists");
   server.registerTool(
     "list_mailing_lists",
     {
@@ -224,8 +255,11 @@ export function registerMailingListTools(
         "Lists every mailing list on this mail server, public and private, with how many people are in each. `member_count` counts active members (the addresses a send to the list reaches); `unsubscribed_count` counts subscribers who later unsubscribed. To see who is in a list, pass its `mailing_list_id` to list_mailing_list_members.",
       outputSchema: listMailingListsOutput,
       annotations: READ_ONLY,
+      scopeChallenge: listsScope.scopeChallenge,
     },
-    async () => {
+    async (ctx) => {
+      const refused = listsScope.scopeRefusal(ctx);
+      if (refused) return refused;
       const read = await readOrFail(
         "list_mailing_lists",
         withReader,
@@ -257,6 +291,7 @@ export function registerMailingListTools(
     },
   );
 
+  const membersScope = toolScope("list_mailing_list_members");
   server.registerTool(
     "list_mailing_list_members",
     {
@@ -266,8 +301,11 @@ export function registerMailingListTools(
       inputSchema: listMembersInput,
       outputSchema: listMembersOutput,
       annotations: READ_ONLY,
+      scopeChallenge: membersScope.scopeChallenge,
     },
-    async ({ mailing_list_id, status, limit, offset }) => {
+    async ({ mailing_list_id, status, limit, offset }, ctx) => {
+      const refused = membersScope.scopeRefusal(ctx);
+      if (refused) return refused;
       const read = await readOrFail(
         "list_mailing_list_members",
         withReader,
@@ -327,6 +365,7 @@ export function registerMailingListTools(
     },
   );
 
+  const membershipsScope = toolScope("find_subscriber_memberships");
   server.registerTool(
     "find_subscriber_memberships",
     {
@@ -336,8 +375,11 @@ export function registerMailingListTools(
       inputSchema: findMembershipsInput,
       outputSchema: findMembershipsOutput,
       annotations: READ_ONLY,
+      scopeChallenge: membershipsScope.scopeChallenge,
     },
-    async ({ email }) => {
+    async ({ email }, ctx) => {
+      const refused = membershipsScope.scopeRefusal(ctx);
+      if (refused) return refused;
       const read = await readOrFail(
         "find_subscriber_memberships",
         withReader,

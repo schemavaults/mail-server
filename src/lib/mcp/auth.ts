@@ -16,10 +16,12 @@ import {
   oauthProtectedResourceMetadataUrl,
 } from "@schemavaults/auth-server-sdk/oauth-protected-resource";
 import type { AuthInfo } from "@modelcontextprotocol/server";
+import { formatScope } from "@schemavaults/auth-common/scopes";
 import { accessTokenBearerScheme } from "@/lib/api/auth-schemes";
 import { mailServerAuthResolvers } from "@/lib/api/auth-resolvers";
 import { extractBearerToken } from "@/lib/api-keys/extractBearerToken";
 import type { MailServerUser } from "@/lib/api/define-operation";
+import { MCP_TOOL_SCOPES } from "./tool-catalog";
 
 // Who may use the MCP server: an admin, with an access token sent as
 // `Authorization: Bearer <token>`, verified exactly like the REST API's
@@ -32,6 +34,11 @@ import type { MailServerUser } from "@/lib/api/define-operation";
 //   credentials (a cross-site form POST would carry them);
 // - no mail-server API key: keys only send mail, within their scopes, and
 //   the MCP tools expose subscribers' addresses, which only admins may read.
+//
+// Each tool also requires an API scope (./tool-catalog.ts), enforced per call
+// (./mailing-list-tools.ts); connecting and listing the tools need none, so a
+// client can learn what to ask for. A 401 names the tools' scopes, which is
+// what MCP clients then request at sign-in.
 
 /** The MCP endpoint's auth requirement: an admin's bearer access token. */
 export const mcpAuth = requireAuth({
@@ -71,20 +78,30 @@ export function mcpAllowedOriginHostnames(request: Request): string[] {
   return [...hostnames];
 }
 
+/** The scopes an MCP client should ask for: every tool's, space-delimited. */
+export const MCP_CHALLENGE_SCOPE: string = formatScope(MCP_TOOL_SCOPES);
+
 /**
- * Adds `resource_metadata` (RFC 9728 §5.1) to a 401's Bearer challenge, so
- * an MCP client that was refused learns where to start OAuth discovery.
+ * Completes a 401's Bearer challenge for MCP clients: `scope` (RFC 6750
+ * §3), the scopes the tools require, which MCP clients request at sign-in,
+ * and `resource_metadata` (RFC 9728 §5.1), where an MCP client that was
+ * refused starts OAuth discovery.
  */
-export function withResourceMetadataChallenge(
+export function withMcpChallengeParameters(
   challenge: string | undefined,
   metadataUrl: string | null,
 ): string {
   const base = challenge?.startsWith("Bearer")
     ? challenge
     : (accessTokenBearerScheme.challenge ?? "Bearer");
-  return metadataUrl === null
-    ? base
-    : `${base}, resource_metadata="${metadataUrl}"`;
+  const parameters = [`scope="${MCP_CHALLENGE_SCOPE}"`];
+  if (metadataUrl !== null) {
+    parameters.push(`resource_metadata="${metadataUrl}"`);
+  }
+  // A bare "Bearer" takes its first parameter after a space, not a comma.
+  return base.trim() === "Bearer"
+    ? `Bearer ${parameters.join(", ")}`
+    : `${base}, ${parameters.join(", ")}`;
 }
 
 /** The OperationError envelope, as the REST API answers it. */
@@ -93,7 +110,7 @@ function errorResponse(error: OperationError): Response {
   if (error.status === 401) {
     headers.set(
       "WWW-Authenticate",
-      withResourceMetadataChallenge(
+      withMcpChallengeParameters(
         headers.get("WWW-Authenticate") ?? undefined,
         mcpResourceMetadataUrl(),
       ),

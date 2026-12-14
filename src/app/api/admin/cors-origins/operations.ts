@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { conflict, internalError } from "@/lib/api/errors";
 import {
   dataMessageResponse,
@@ -21,7 +22,7 @@ export const listCorsOrigins = defineOperation({
   operationId: "listCorsOrigins",
   tags: [OPENAPI_TAGS.adminCors],
   summary: "List allowed CORS origins",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.corsOriginsRead),
   responses: {
     200: dataResponse(
       "The allowed CORS origins.",
@@ -48,7 +49,7 @@ export const addCorsOrigin = defineOperation({
   operationId: "addCorsOrigin",
   tags: [OPENAPI_TAGS.adminCors],
   summary: "Allow a CORS origin",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.corsOriginsWrite),
   request: {
     body: {
       contentType: "application/json",

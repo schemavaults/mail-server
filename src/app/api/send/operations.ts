@@ -4,6 +4,7 @@ import { isOperationError } from "@schemavaults/openapi-operations";
 import { z } from "@/lib/zod-openapi";
 import { apiKeyIdOf, defineOperation } from "@/lib/api/define-operation";
 import { apiKeyOrAdminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest, forbidden, internalError } from "@/lib/api/errors";
 import { errorResponses, messageResponse } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -72,6 +73,7 @@ export const sendEmail = defineOperation({
   description:
     "Sends a transactional email or a mailing-list send (when `to` is a mailing-list UUID).",
   auth: apiKeyOrAdminAuth(
+    mailServerApiScopes.send,
     "API-key callers are checked against the key's audience, sender, and transport scopes; admins bypass all scopes.",
   ),
   request: {

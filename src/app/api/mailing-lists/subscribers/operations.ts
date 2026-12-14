@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { uuidParam } from "@/lib/api/params";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
@@ -39,7 +40,7 @@ export const listSubscribers = defineOperation({
   summary: "List a mailing list's subscribers",
   description:
     "Every address that subscribed to the list, most recently subscribed first, each marked `active` (a send to the list reaches it) or `unsubscribed` (it unsubscribed, so sends skip it). Each address appears once, compared case-insensitively. Filter with `status`.",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.subscribersRead),
   request: {
     query: z.object({
       mailing_list_id: uuidParam(

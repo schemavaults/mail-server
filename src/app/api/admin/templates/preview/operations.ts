@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest } from "@/lib/api/errors";
 import { errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -76,7 +77,7 @@ export const previewTemplateWithSampleProps = defineOperation({
   operationId: "previewTemplateWithSampleProps",
   tags: [OPENAPI_TAGS.adminTemplates],
   summary: "Preview a template with sample props",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.templatesRead),
   request: {
     query: z.object({
       template_id: z.string().min(1, INVALID_TEMPLATE_ID_MESSAGE).openapi({
@@ -105,7 +106,7 @@ export const previewTemplate = defineOperation({
   operationId: "previewTemplate",
   tags: [OPENAPI_TAGS.adminTemplates],
   summary: "Preview a template with custom props",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.templatesRead),
   request: {
     body: {
       contentType: "application/json",

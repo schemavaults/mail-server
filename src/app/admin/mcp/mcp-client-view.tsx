@@ -326,7 +326,9 @@ export default function McpClientView({
               <CardTitle>Tools</CardTitle>
               <CardDescription>
                 A list&apos;s members are its subscribers minus those who
-                unsubscribed: exactly who a send to the list reaches.
+                unsubscribed: exactly who a send to the list reaches. Each
+                tool needs the permission (scope) shown, which your agent
+                asks for when you sign in.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -336,6 +338,10 @@ export default function McpClientView({
                     <code className="font-semibold">{tool.name}</code>
                     <span className="text-muted-foreground">
                       {tool.summary}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Requires <code>{tool.scope.scope}</code>:{" "}
+                      {tool.scope.description}
                     </span>
                   </li>
                 ))}
@@ -368,6 +374,11 @@ export default function McpClientView({
                   account you signed in with isn&apos;t an admin;{" "}
                   <code>token_revoked</code> means you were signed out, so
                   sign in again.
+                </li>
+                <li>
+                  <code>403 insufficient_scope</code> means you didn&apos;t
+                  grant the tool&apos;s scope when you signed in: sign in
+                  again and grant it.
                 </li>
               </ul>
             </CardContent>

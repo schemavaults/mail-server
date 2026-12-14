@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { OperationError } from "@schemavaults/openapi-operations";
-import { createMcpApp } from "../server";
+import { createMailServerMcpServer, createMcpApp } from "../server";
 import { MCP_TOOL_CATALOG } from "../tool-catalog";
 import type {
   McpMailingListReader,
@@ -12,15 +13,22 @@ import type { MailingListDefinition } from "@/lib/mailing-list-definition";
 import type { SubscriberMembership } from "@/lib/mail-db";
 
 // Exercises the /mcp endpoint end to end: Origin validation, the admin-only
-// bearer-token requirement, and the mailing list tools over both protocol
-// eras (the v2 client speaks 2026-07-28; the raw requests are a 2025-era
-// client's). Credential resolvers and the database are injected fakes.
+// bearer-token requirement, each tool's API scope, and the mailing list
+// tools over both protocol eras (the v2 client speaks 2026-07-28; the raw
+// requests are a 2025-era client's). Credential resolvers and the database
+// are injected fakes.
 
 const ORIGIN = "https://mail.acme.test";
 const MCP_URL = `${ORIGIN}/mcp`;
 const METADATA_URL = `${ORIGIN}/.well-known/oauth-protected-resource`;
+/** An admin's token granted every MCP tool's scope. */
 const ADMIN_TOKEN = "admin-access-token";
+/** An admin's token granted no API scope at all. */
+const UNSCOPED_ADMIN_TOKEN = "unscoped-admin-access-token";
+/** An admin's token granted `mail:mailing-lists.read` only. */
+const LISTS_ONLY_ADMIN_TOKEN = "lists-only-admin-access-token";
 const USER_TOKEN = "non-admin-access-token";
+const MCP_SCOPES = "mail:mailing-lists.read mail:subscribers.read";
 const API_KEY = "svlts_mail_pk_some-api-key";
 
 const NEWSLETTER = "11111111-1111-4111-8111-111111111111";
@@ -105,11 +113,15 @@ function bearer(req: Request): string | null {
   return header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : null;
 }
 
-const principal = (scheme: string, admin: boolean) => ({
+const principal = (
+  scheme: string,
+  admin: boolean,
+  scope: string | null = MCP_SCOPES,
+) => ({
   scheme,
   user: { uid: "8d7f6e5c-4b3a-4291-8f7e-6d5c4b3a2910", admin } as never,
   isAdmin: admin,
-  scope: null,
+  scope,
   clientId: "dynamic-client-123",
 });
 
@@ -120,6 +132,12 @@ const app = createMcpApp({
       const token = bearer(c.req.raw);
       if (token === null) return null;
       if (token === ADMIN_TOKEN) return principal(scheme.name, true);
+      if (token === UNSCOPED_ADMIN_TOKEN) {
+        return principal(scheme.name, true, null);
+      }
+      if (token === LISTS_ONLY_ADMIN_TOKEN) {
+        return principal(scheme.name, true, "mail:mailing-lists.read");
+      }
       if (token === USER_TOKEN) return principal(scheme.name, false);
       throw new OperationError(
         401,
@@ -199,6 +217,8 @@ describe("/mcp authentication", () => {
     const challenge = response.headers.get("WWW-Authenticate") ?? "";
     expect(challenge.startsWith("Bearer ")).toBe(true);
     expect(challenge).toContain(`resource_metadata="${METADATA_URL}"`);
+    // What MCP clients ask for at sign-in: every tool's scope.
+    expect(challenge).toContain(`scope="${MCP_SCOPES}"`);
     expect(await response.json()).toMatchObject({ success: false, error: "unauthorized" });
   });
 
@@ -265,6 +285,126 @@ describe("/mcp authentication", () => {
       }),
     );
     expect(response.status).toBe(200);
+  });
+});
+
+/** A 2025-era `tools/call` POST with `token`. */
+function legacyToolCall(name: string, args: Record<string, unknown>, token: string): Request {
+  return legacyPost(
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name, arguments: args } },
+    { Authorization: `Bearer ${token}`, "MCP-Protocol-Version": "2025-06-18" },
+  );
+}
+
+describe("/mcp API scopes", () => {
+  test("a token without a tool's scope may still connect and list every tool", async () => {
+    const init = await app.fetch(
+      legacyPost(INITIALIZE, { Authorization: `Bearer ${UNSCOPED_ADMIN_TOKEN}` }),
+    );
+    expect(init.status).toBe(200);
+
+    const list = await jsonRpcResult(
+      await app.fetch(
+        legacyPost(
+          { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+          {
+            Authorization: `Bearer ${UNSCOPED_ADMIN_TOKEN}`,
+            "MCP-Protocol-Version": "2025-06-18",
+          },
+        ),
+      ),
+    );
+    expect(list.result.tools).toHaveLength(MCP_TOOL_CATALOG.length);
+  });
+
+  test("calling a tool without its scope is a 403 insufficient_scope challenge", async () => {
+    const response = await app.fetch(
+      legacyToolCall(
+        "list_mailing_list_members",
+        { mailing_list_id: NEWSLETTER },
+        UNSCOPED_ADMIN_TOKEN,
+      ),
+    );
+    expect(response.status).toBe(403);
+    const challenge = response.headers.get("WWW-Authenticate") ?? "";
+    expect(challenge.startsWith("Bearer ")).toBe(true);
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain('scope="mail:subscribers.read"');
+    expect(challenge).toContain(`resource_metadata="${METADATA_URL}"`);
+  });
+
+  test("each tool requires its own scope", async () => {
+    const lists = await app.fetch(
+      legacyToolCall("list_mailing_lists", {}, LISTS_ONLY_ADMIN_TOKEN),
+    );
+    expect(lists.status).toBe(200);
+    expect((await jsonRpcResult(lists)).result.isError).toBeFalsy();
+
+    for (const [name, args] of [
+      ["list_mailing_list_members", { mailing_list_id: NEWSLETTER }],
+      ["find_subscriber_memberships", { email: "alice@example.com" }],
+    ] as const) {
+      const response = await app.fetch(
+        legacyToolCall(name, args, LISTS_ONLY_ADMIN_TOKEN),
+      );
+      expect(response.status, name).toBe(403);
+      expect(response.headers.get("WWW-Authenticate"), name).toContain(
+        'scope="mail:subscribers.read"',
+      );
+    }
+  });
+
+  test("a 2026-07-28 client gets the same challenge", async () => {
+    const client = new Client(
+      { name: "mcp-server-test", version: "1.0.0" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } } as ConstructorParameters<typeof Client>[1],
+    );
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(MCP_URL), {
+        fetch: fetchApp,
+        requestInit: { headers: { Authorization: `Bearer ${LISTS_ONLY_ADMIN_TOKEN}` } },
+      }),
+    );
+    try {
+      const lists = await client.callTool({ name: "list_mailing_lists", arguments: {} });
+      expect(lists.isError).toBeFalsy();
+      await expect(
+        client.callTool({
+          name: "find_subscriber_memberships",
+          arguments: { email: "alice@example.com" },
+        }),
+      ).rejects.toMatchObject({ requiredScope: "mail:subscribers.read" });
+    } finally {
+      await client.close();
+    }
+  });
+
+  test("the tools themselves fail closed without a verified token", async () => {
+    // No HTTP layer, so no authInfo: the SDK's challenge leaves such a call
+    // to the authentication gate, and the tool must refuse it on its own.
+    const server = createMailServerMcpServer(withReader);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "mcp-server-test", version: "1.0.0" });
+    await client.connect(clientTransport);
+    try {
+      for (const { name } of MCP_TOOL_CATALOG) {
+        const result = await client.callTool({
+          name,
+          arguments:
+            name === "list_mailing_list_members"
+              ? { mailing_list_id: NEWSLETTER }
+              : name === "find_subscriber_memberships"
+                ? { email: "alice@example.com" }
+                : {},
+        });
+        expect(result.isError, name).toBe(true);
+        expect(JSON.stringify(result.content), name).toContain("requires the 'mail:");
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });
 

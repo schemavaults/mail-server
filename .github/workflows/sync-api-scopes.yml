@@ -1,0 +1,60 @@
+name: Sync API Scopes
+
+# Defines the mail server's API scopes (api-scopes.json) on the SchemaVaults
+# auth server, as the API server SCHEMAVAULTS_API_SERVER_ID. Called by CI on
+# pushes to main; can also be run by hand from the Actions tab.
+#
+# The sync is additive: it creates missing scopes and updates descriptions and
+# allow_dynamic_clients, but never deletes a scope. A scope removed from the
+# manifest is reported as "not in manifest" and must be deleted in the auth
+# server console.
+#
+# Needs the repository secret SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY (the
+# API server's JWKS access key, the one the deployment uses). The optional
+# repository variables SCHEMAVAULTS_API_SERVER_ID and
+# SCHEMAVAULTS_AUTH_SERVER_URL override the defaults below for white-label
+# deployments.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would change"
+        type: boolean
+        default: false
+
+jobs:
+  sync-scopes:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # Installs the Bun pinned by package.json's packageManager field,
+      # the single source of the app's Bun version.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Sync api-scopes.json to the auth server
+        env:
+          SCHEMAVAULTS_APP_ENVIRONMENT: production
+          SCHEMAVAULTS_API_SERVER_ID: ${{ vars.SCHEMAVAULTS_API_SERVER_ID || 'schemavaults-mail' }}
+          SCHEMAVAULTS_AUTH_SERVER_URL: ${{ vars.SCHEMAVAULTS_AUTH_SERVER_URL || 'https://auth.schemavaults.com' }}
+          SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY: ${{ secrets.SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          if [ -z "$SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY" ]; then
+            echo "::error::The SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY secret is not set; cannot sync the API scopes."
+            exit 1
+          fi
+          bun run scopes:sync $DRY_RUN

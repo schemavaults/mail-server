@@ -4,6 +4,7 @@ import { publicAccess } from "@schemavaults/openapi-operations";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -20,6 +21,7 @@ import {
   type IRouteGuard,
 } from "@schemavaults/auth-server-sdk";
 import type { PotentiallyValidTokenSource } from "@schemavaults/auth-common";
+import { scopeIncludes } from "@schemavaults/auth-common/scopes";
 import { getAppId } from "@/lib/getAppId";
 import { isMailServerTokenRevoked } from "@/lib/api/token-revocation";
 
@@ -33,8 +35,11 @@ const createMailingListSuccessSchema = z
   })
   .openapi("CreateMailingListSuccessResponse");
 
-/** Whether the request carries a valid ADMIN bearer access token. */
-async function isAdminRequest(request: Request): Promise<boolean> {
+/**
+ * Whether the request carries a valid ADMIN bearer access token granted
+ * `mail:mailing-lists.read`: who may also see private mailing lists.
+ */
+async function mayListPrivateMailingLists(request: Request): Promise<boolean> {
   const token_sources: PotentiallyValidTokenSource[] = [];
   const authHeader = request.headers.get("Authorization");
   if (authHeader && authHeader.startsWith("Bearer ")) {
@@ -52,14 +57,18 @@ async function isAdminRequest(request: Request): Promise<boolean> {
     is_token_revoked: isMailServerTokenRevoked,
   }).createGuardFromTokenSources("admin", token_sources, getAppId());
 
-  return route_guard.isAccessAllowed() && route_guard.user?.admin
+  return route_guard.isAccessAllowed() &&
+    route_guard.user?.admin === true &&
+    scopeIncludes(route_guard.scope, mailServerApiScopes.mailingListsRead)
     ? true
     : false;
 }
 
 /**
- * Public directory of mailing lists. An OPTIONAL admin bearer token widens
- * the listing to private lists; anonymous callers only see public ones.
+ * Public directory of mailing lists. An OPTIONAL admin bearer token granted
+ * `mail:mailing-lists.read` widens the listing to private lists; every
+ * other caller (anonymous, or a token without that scope) only sees public
+ * ones.
  */
 export const listMailingLists = defineOperation({
   method: "get",
@@ -68,9 +77,9 @@ export const listMailingLists = defineOperation({
   tags: [OPENAPI_TAGS.mailingLists],
   summary: "List mailing lists",
   description:
-    "Public directory of mailing lists. Anonymous callers only see public lists; an optional admin bearer access token widens the listing to private ones.",
+    `Public directory of mailing lists. Anonymous callers only see public lists; an optional admin bearer access token granted \`${mailServerApiScopes.mailingListsRead.scope}\` widens the listing to private ones.`,
   auth: publicAccess(
-    "An admin's bearer access token, when present, also lists private mailing lists.",
+    `An admin's bearer access token granted \`${mailServerApiScopes.mailingListsRead.scope}\`, when present, also lists private mailing lists.`,
   ),
   responses: {
     200: dataResponse(
@@ -80,21 +89,21 @@ export const listMailingLists = defineOperation({
     ...errorResponses({ 500: "Failed to list mailing lists." }),
   },
   handler: async (ctx) => {
-    const isAdmin: boolean = await isAdminRequest(ctx.request);
+    const includePrivate: boolean = await mayListPrivateMailingLists(ctx.request);
 
     let mailingLists: readonly MailingListDefinition[];
     try {
       await using dbh = ServerlessDatabase.getAsyncResource();
       const mailRegistry = new MailingListRegistry(dbh);
       mailingLists = await mailRegistry.listMailingLists(
-        isAdmin ? "all" : "public",
+        includePrivate ? "all" : "public",
       );
     } catch (e: unknown) {
       console.error("Failed to list mailing lists: ", e);
       throw internalError("Failed to list mailing lists!");
     }
 
-    if (!isAdmin) {
+    if (!includePrivate) {
       mailingLists = mailingLists.filter((mailingList) => mailingList.public);
     }
 
@@ -109,7 +118,7 @@ export const createMailingList = defineOperation({
   operationId: "createMailingList",
   tags: [OPENAPI_TAGS.mailingLists],
   summary: "Create a mailing list",
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.mailingListsWrite),
   request: {
     body: {
       contentType: "application/json",

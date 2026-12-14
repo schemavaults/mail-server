@@ -7,6 +7,7 @@ import {
 import packageJson from "../../../package.json";
 import { getBrandConfig } from "@/lib/branding";
 import { getMailServerBaseUrl } from "@/lib/mail-server-base-url";
+import { MAIL_SERVER_API_SCOPE_LIST } from "@/lib/mail-server-api-scopes";
 import { MAIL_SERVER_OPERATIONS } from "./operations";
 import { OPENAPI_TAG_DEFINITIONS } from "./tags";
 
@@ -23,7 +24,9 @@ export const OPENAPI_DOCUMENT_VERSION: string = packageJson.version;
  * environment configuration, so the document is deployment specific.
  * Responses the operations runtime produces on its own (validation,
  * authentication, unexpected failures) are documented on every operation
- * that can produce them.
+ * that can produce them. Every API scope is listed (`x-schemavaults-scopes`,
+ * in catalogue order), including the ones only a handler or an MCP tool
+ * checks.
  */
 export function buildMailServerOpenApiDocument(): OpenAPIObject {
   const brand = getBrandConfig();
@@ -34,12 +37,14 @@ export function buildMailServerOpenApiDocument(): OpenAPIObject {
       description:
         "API for managing mailing lists and sending transactional email. " +
         "Admin operations require an admin's access token; /api/send, /api/templates and /api/test-emails also accept a mail-server API key. " +
+        "Each operation an access token can call requires one of this API's scopes, which the token must have been granted. " +
         "Interactive documentation lives at /docs.",
       contact: { email: brand.supportEmail },
     },
     servers: [{ url: getMailServerBaseUrl() }],
     tags: OPENAPI_TAG_DEFINITIONS,
     operations: MAIL_SERVER_OPERATIONS,
+    additionalScopes: MAIL_SERVER_API_SCOPE_LIST,
     documentRuntimeResponses: true,
   });
 }

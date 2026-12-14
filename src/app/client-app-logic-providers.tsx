@@ -1,6 +1,6 @@
 "use client";
 
-import type { PropsWithChildren, ReactElement } from "react";
+import { useMemo, type PropsWithChildren, type ReactElement } from "react";
 import AuthProvider from "./auth/auth-provider";
 import {
   schemaVaultsAppEnvironmentSchema,
@@ -13,6 +13,7 @@ import { MailAppIdProvider } from "@/contexts/MailAppIdContext";
 import { CoreWebAppUrlProvider } from "@/contexts/CoreWebAppUrlContext";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import type { BrandConfig } from "@/lib/branding";
+import { MAIL_SERVER_SIGN_IN_SCOPE } from "@/lib/mail-server-api-scopes";
 
 export interface ClientAppLogicProvidersProps extends PropsWithChildren {
   environment: SchemaVaultsAppEnvironment;
@@ -35,6 +36,14 @@ export function ClientAppLogicProviders({
   children,
 }: ClientAppLogicProvidersProps): ReactElement {
   const debug: boolean = getDebugState(environment);
+  // Every sign-in asks for all of this API's scopes (the admin console calls
+  // operations requiring each of them) from the API server itself. A
+  // session that signed in before a scope was added is sent through the
+  // authorization flow again by the auth provider. Stable per app_id.
+  const authorization_params = useMemo(
+    () => ({ scope: MAIL_SERVER_SIGN_IN_SCOPE, resource: app_id }),
+    [app_id],
+  );
 
   if (!schemaVaultsAppEnvironmentSchema.safeParse(environment).success) {
     throw new Error(
@@ -52,6 +61,7 @@ export function ClientAppLogicProviders({
             authed_on_unauthed_redirect_uri="/"
             unauthed_on_authed_redirect_uri="/auth/login"
             default_audiences={[app_id] as const satisfies AppId[]}
+            authorization_params={authorization_params}
             debug={debug}
             environment={environment}
             successful_logout_redirect_uri="/"

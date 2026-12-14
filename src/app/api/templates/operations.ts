@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { apiKeyOrAdminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -32,6 +33,7 @@ export const listEmailTemplates = defineOperation({
   description:
     "Lists the react-email templates in this server's catalog. Accepts either a mail-server API key or an admin access token.",
   auth: apiKeyOrAdminAuth(
+    mailServerApiScopes.templatesRead,
     "Any valid mail-server API key may list templates.",
   ),
   responses: {
