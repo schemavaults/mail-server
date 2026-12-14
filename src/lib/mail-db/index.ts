@@ -35,6 +35,12 @@ export type {
 } from "./cors-allowed-origins-table";
 export type { MailingListSubscriber } from "./mailing-list-subscriber-table";
 export type { MailingListUnsubscribeRecord } from "./mailing-list-unsubscribe-record-table";
+export type {
+  MailingListMember,
+  MailingListMembership,
+  UnsubscribedMailingListSubscriber,
+} from "./mailing-list-membership";
+export type { SubscriberMembership } from "./IMailingListRegistry";
 export type { ApiKey, ApiKeyRecord, NewApiKey } from "./api-keys-table";
 export type {
   ApiKeyMailingListAllowlistRow,

@@ -1,0 +1,198 @@
+# Connecting AI agents to the mail server (MCP)
+
+The mail server is an [MCP](https://modelcontextprotocol.io) server: admins can
+connect Claude Code, claude.ai, Claude Desktop or any other MCP client to it and
+ask about the mailing lists in plain language ("who is on the Newsletter list?",
+"which lists is alice@example.com on?").
+
+- **Endpoint:** `https://<your-mail-server>/mcp` (Streamable HTTP; both the
+  2026-07-28 protocol and 2025-era clients are served).
+- **Who may connect:** admins only. Each person signs in with their own account
+  through OAuth; the server checks, on every request, that the token is valid,
+  not revoked, and belongs to a user with the admin flag.
+- **What it can do:** read only. No tool changes anything.
+
+The admin console has a page with this deployment's exact URL and copy-paste
+commands: **`/admin/mcp`** ("Connect an AI agent (MCP)" on the dashboard).
+
+## Tools
+
+| Tool | What it answers |
+| --- | --- |
+| `list_mailing_lists` | Every mailing list (public and private) with its `member_count` and `unsubscribed_count`. |
+| `list_mailing_list_members` | Who is in one list. Default: active members. `status: "unsubscribed"` or `"all"` widens it. Paged (`limit` up to 250, default 100; follow `next_offset`). |
+| `find_subscriber_memberships` | Which lists one email address is in (case-insensitive), and whether it is still active in each. |
+
+**Membership** means exactly who a send to the list reaches: the list's
+subscribers minus every address that has unsubscribed from it (compared
+case-insensitively). Unsubscribing never deletes the subscriber row, so the raw
+`GET /api/mailing-lists/subscribers` and the `/admin/subscribers/...` page still
+show unsubscribed addresses; the MCP tools and `/api/send` don't count them.
+The rule lives in one place, `src/lib/mail-db/mailing-list-membership.ts`.
+
+Results contain subscribers' email addresses. They go to the model provider of
+whichever agent you connect, like anything else you paste into it.
+
+## One-time setup (operators)
+
+MCP clients find out how to sign in from the server itself (RFC 9728 protected
+resource metadata). That needs two things.
+
+### 1. Set `SCHEMAVAULTS_RESOURCE_URL`
+
+Set it to the mail server's public origin, e.g.
+
+```bash
+SCHEMAVAULTS_RESOURCE_URL="https://mail.example.com"
+```
+
+`https` is required outside development and test. Redeploy, then check that the
+metadata is published (without it, `/.well-known/oauth-protected-resource`
+answers 404 and no MCP client can sign in):
+
+```bash
+curl https://mail.example.com/.well-known/oauth-protected-resource
+```
+
+The answer names this resource and the auth server
+(`SCHEMAVAULTS_AUTH_SERVER_URL`). An unauthenticated request to `/mcp` answers
+`401` with `WWW-Authenticate: Bearer ..., resource_metadata="..."` pointing at it.
+
+Token verification needs the same settings as the REST API
+(`SCHEMAVAULTS_API_SERVER_ID`, `SCHEMAVAULTS_AUTH_SERVER_URL`,
+`SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY`); nothing else is MCP-specific.
+
+### 2. Configure the API server on the auth server
+
+On the SchemaVaults auth server, open this mail server's API server (its ID is
+`SCHEMAVAULTS_API_SERVER_ID`, default `schemavaults-mail`) and:
+
+1. **Register the resource URL's origin as one of the API server's domains**
+   (`exact` matching is enough, since the resource URL is the origin). Otherwise
+   token requests fail with `invalid_target`.
+2. **Allow dynamic clients** (`allow_dynamic_clients`) if agents should register
+   themselves (RFC 7591 dynamic client registration). Claude Code does this by
+   default, and so does claude.ai's "Automatic registration (DCR)". If you'd
+   rather not allow it, register an OAuth client for each agent instead and
+   give people its client ID (see below).
+3. Make sure everyone who should connect has the **admin** flag. Others get
+   `403 Administrator access required`.
+
+### 3. Reachability
+
+claude.ai connectors (and so Claude Desktop and the mobile apps) call the
+server from Anthropic's cloud: it must be reachable from the public internet on
+port 443. If it sits behind a firewall, allowlist
+[Anthropic's IP ranges](https://platform.claude.com/docs/en/api/ip-addresses).
+Claude Code connects from the admin's own machine, so the server only needs to
+be reachable from there.
+
+## Connect Claude Code
+
+```bash
+claude mcp add --transport http --scope user mail https://mail.example.com/mcp
+```
+
+Then, in Claude Code, run `/mcp`, pick `mail` and sign in in the browser window
+that opens. Claude Code registers itself with the auth server (dynamic client
+registration) and keeps the tokens refreshed. Check the connection with
+`claude mcp list` (`✔ Connected`) or `claude mcp get mail`.
+
+- `--scope user` makes the server available in all your projects. Use
+  `--scope project` to share it with a repository instead: it writes
+  `.mcp.json` (no secrets; each person signs in for themselves):
+
+  ```json
+  { "mcpServers": { "mail": { "type": "http", "url": "https://mail.example.com/mcp" } } }
+  ```
+
+- **Pre-registered OAuth client** (when dynamic clients are not allowed):
+  register a client on the auth server with the redirect URI
+  `http://localhost:8080/callback`, then
+
+  ```bash
+  claude mcp add --transport http --scope user \
+    --client-id <client-id> --client-secret --callback-port 8080 \
+    mail https://mail.example.com/mcp
+  ```
+
+  (`--client-secret` prompts for the secret; leave it out for a public client.)
+- Sign out with `claude mcp logout mail` (run it before `claude mcp remove mail`:
+  removing a server doesn't revoke its tokens).
+- Don't configure a static `--header "Authorization: Bearer ..."`: access tokens
+  expire, and API keys (`svlts_mail_pk_...`) are not accepted here.
+
+## Connect claude.ai (and Claude Desktop, mobile)
+
+**For yourself:** Customize → Connectors → **+ Add** → **Add custom connector**,
+then enter a name and `https://mail.example.com/mcp`.
+
+**For your whole organization** (Team: Owners; Enterprise: Owners or a role that
+can manage connectors): Organization settings → Connectors → **Add** → Custom →
+Web, with the same URL. Members then connect it from their own connector list,
+each signing in with their own account (only admins of the mail server get in).
+
+For the sign-in method, choose:
+
+- **Automatic registration (DCR)**, when the auth server allows dynamic clients,
+  or
+- **Your own OAuth client**: register a client on the auth server with the
+  redirect URI `https://claude.ai/api/mcp/auth_callback` and enter its client ID
+  (and secret, for a confidential client).
+
+Choose "Claude's OAuth client (CIMD)" only if your auth server supports OAuth
+Client ID Metadata Documents. Authentication settings can't be edited after a
+connector is added; remove and re-add it instead.
+
+Connectors added on claude.ai also appear in Claude Desktop and the mobile apps,
+and in Claude Code when it is signed in with the same claude.ai account (see
+`/mcp`). If Claude Code has its own `mail` server with the same URL, that one wins.
+
+## Other MCP clients
+
+Any client that speaks Streamable HTTP and the MCP authorization spec works:
+it reads the `resource_metadata` from the `401`, discovers the auth server,
+signs the user in with the authorization code flow + PKCE, and requests the token
+for the `resource` the metadata names (RFC 8707). The token goes in
+`Authorization: Bearer <token>`; the endpoint never uses browser cookies.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| The client never offers to sign in; `/.well-known/oauth-protected-resource` is 404 | `SCHEMAVAULTS_RESOURCE_URL` is unset. Set it and redeploy. |
+| Sign-in fails with `invalid_target` | The resource URL's origin isn't one of the API server's domains on the auth server. |
+| "does not support dynamic client registration", or registration is refused | Dynamic clients aren't allowed for the API server. Allow them, or use a pre-registered client. |
+| `403` `Administrator access required` | The signed-in account isn't an admin. |
+| `401` `token_revoked` | The session was signed out or revoked. Sign in again (`/mcp` → re-authenticate in Claude Code; reconnect the connector on claude.ai). |
+| `403` `Invalid Origin` | A browser-based client on another origin. Use a non-browser client (Claude Code, claude.ai). |
+| `500` on every request | Token verification isn't configured (`SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY`, see the server log) or the auth server is unreachable: every request is checked for revocation there, and an outage fails closed. |
+| A big list comes back in parts | `list_mailing_list_members` pages its results; agents follow `next_offset`. |
+
+## Security notes
+
+- Every request is authenticated like the REST API's admin operations:
+  signature and audience, revocation (checked with the auth server each time),
+  and the admin flag. Only the `Authorization` header counts, never the admin
+  console's session cookie, and browser requests from other origins are refused.
+- The tools are read-only, but the access token an agent holds is an admin's
+  token for this mail server: the REST API accepts it too (its audience is the
+  resource URL). Treat a connected agent like a signed-in admin, and sign it out
+  (`claude mcp logout`, or disconnect the connector) when it no longer needs access.
+- Mail-server API keys are not accepted: they only send mail, within their
+  scopes, while these tools reveal subscribers' addresses.
+
+## For developers
+
+- `src/app/mcp/route.ts` serves the endpoint (outside `/api`: it isn't an
+  OpenAPI operation). `src/lib/mcp/server.ts` builds a fresh MCP server per
+  request (stateless, so it runs on serverless hosts) with
+  `@modelcontextprotocol/server`'s `createMcpHandler`; `src/lib/mcp/auth.ts`
+  authenticates with the operations runtime's `resolveAuth` and the REST API's
+  credential resolvers; `src/lib/mcp/mailing-list-tools.ts` holds the tools.
+- A new tool: register it in `src/lib/mcp/` with zod `inputSchema` /
+  `outputSchema` (from `@/lib/zod-openapi`), read-only `annotations` when it
+  is, and a generic tool error (never the raw exception) when a read fails.
+  Add it to the tables here and on `/admin/mcp`.
+- `src/lib/mcp/__tests__/mcp-server.test.ts` drives the endpoint with the real
+  MCP client over both protocol eras, plus raw 2025-era JSON-RPC.

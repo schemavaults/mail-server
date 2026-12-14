@@ -2,6 +2,7 @@
 
 import {
   BookTemplate,
+  Bot,
   ChartColumnStacked,
   Globe,
   Home,
@@ -62,6 +63,11 @@ export const ADMIN_LINKS: readonly AdminLink[] = [
     href: "/admin/keys",
     label: "Manage API keys",
     icon: KeyRound,
+  },
+  {
+    href: "/admin/mcp",
+    label: "Connect an AI agent (MCP)",
+    icon: Bot,
   },
   {
     href: "/admin/cors",

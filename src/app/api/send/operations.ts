@@ -250,28 +250,11 @@ export const sendEmail = defineOperation({
           const mailingListId: string = to as string;
           const mailRegistry = new MailingListRegistry(dbh);
 
-          const [subscribers, unsubscribeRows] = await Promise.all([
-            mailRegistry.listSubscribers(mailingListId),
-            dbh.db
-              .selectFrom("unsubscribe_records")
-              .select("email")
-              .where("mailing_list_id", "=", mailingListId)
-              .execute(),
-          ]);
-
-          const unsubscribed = new Set<string>(
-            unsubscribeRows.map((row) => row.email.toLowerCase()),
-          );
-
-          const seen = new Set<string>();
-          const recipients: string[] = [];
-          for (const sub of subscribers) {
-            const normalized = sub.email.toLowerCase();
-            if (unsubscribed.has(normalized)) continue;
-            if (seen.has(normalized)) continue;
-            seen.add(normalized);
-            recipients.push(sub.email);
-          }
+          // The list's active members: subscribers minus unsubscribed
+          // addresses (case-insensitive, each address once).
+          const { members } =
+            await mailRegistry.getMailingListMembership(mailingListId);
+          const recipients: string[] = members.map((member) => member.email);
 
           if (recipients.length === 0) {
             throw badRequest(

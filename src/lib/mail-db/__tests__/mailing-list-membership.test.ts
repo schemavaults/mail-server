@@ -1,0 +1,96 @@
+import { describe, expect, test } from "bun:test";
+import { resolveMailingListMembership } from "../mailing-list-membership";
+
+describe("resolveMailingListMembership", () => {
+  test("every subscriber is a member while nobody unsubscribed, newest first", () => {
+    expect(
+      resolveMailingListMembership(
+        [
+          { email: "old@example.com", subscribe_time: 1 },
+          { email: "new@example.com", subscribe_time: 3 },
+          { email: "mid@example.com", subscribe_time: 2 },
+        ],
+        [],
+      ),
+    ).toEqual({
+      members: [
+        { email: "new@example.com", subscribe_time: 3 },
+        { email: "mid@example.com", subscribe_time: 2 },
+        { email: "old@example.com", subscribe_time: 1 },
+      ],
+      unsubscribed: [],
+    });
+  });
+
+  test("an unsubscribe record removes the address, case-insensitively", () => {
+    const { members, unsubscribed } = resolveMailingListMembership(
+      [
+        { email: "Alice@Example.com", subscribe_time: 10 },
+        { email: "bob@example.com", subscribe_time: 20 },
+      ],
+      [{ email: "alice@example.COM", unsubscribe_time: 30 }],
+    );
+    expect(members).toEqual([{ email: "bob@example.com", subscribe_time: 20 }]);
+    expect(unsubscribed).toEqual([
+      { email: "Alice@Example.com", subscribe_time: 10, unsubscribe_time: 30 },
+    ]);
+  });
+
+  test("reports the latest of several unsubscribe records", () => {
+    const { unsubscribed } = resolveMailingListMembership(
+      [{ email: "a@example.com", subscribe_time: 1 }],
+      [
+        { email: "a@example.com", unsubscribe_time: 5 },
+        { email: "A@example.com", unsubscribe_time: 9 },
+        { email: "a@example.com", unsubscribe_time: 7 },
+      ],
+    );
+    expect(unsubscribed).toEqual([
+      { email: "a@example.com", subscribe_time: 1, unsubscribe_time: 9 },
+    ]);
+  });
+
+  test("an unsubscribe predating the subscription still removes it, as sends do", () => {
+    const { members, unsubscribed } = resolveMailingListMembership(
+      [{ email: "a@example.com", subscribe_time: 100 }],
+      [{ email: "a@example.com", unsubscribe_time: 50 }],
+    );
+    expect(members).toEqual([]);
+    expect(unsubscribed).toHaveLength(1);
+  });
+
+  test("lists each address once, keeping its most recent subscription", () => {
+    const { members } = resolveMailingListMembership(
+      [
+        { email: "dup@example.com", subscribe_time: 1 },
+        { email: "DUP@example.com", subscribe_time: 2 },
+      ],
+      [],
+    );
+    expect(members).toEqual([{ email: "DUP@example.com", subscribe_time: 2 }]);
+  });
+
+  test("ignores unsubscribe records of addresses that never subscribed", () => {
+    expect(
+      resolveMailingListMembership(
+        [{ email: "a@example.com", subscribe_time: 1 }],
+        [{ email: "stranger@example.com", unsubscribe_time: 2 }],
+      ),
+    ).toEqual({
+      members: [{ email: "a@example.com", subscribe_time: 1 }],
+      unsubscribed: [],
+    });
+  });
+
+  test("does not reorder its input", () => {
+    const subscribers = [
+      { email: "a@example.com", subscribe_time: 1 },
+      { email: "b@example.com", subscribe_time: 2 },
+    ];
+    resolveMailingListMembership(subscribers, []);
+    expect(subscribers.map((s) => s.email)).toEqual([
+      "a@example.com",
+      "b@example.com",
+    ]);
+  });
+});

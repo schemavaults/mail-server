@@ -1,0 +1,88 @@
+// Who is "in" a mailing list.
+//
+// SUBSCRIBERS rows are never deleted: unsubscribing
+// (POST /api/mailing-lists/unsubscribe) only adds an UNSUBSCRIBE_RECORDS row.
+// A list's members are therefore its subscribers minus every address with an
+// unsubscribe record for that list, compared case-insensitively, each address
+// once. That is exactly the audience a send to the list's ID reaches
+// (/api/send), so every reader of membership uses this one rule rather than
+// the raw SUBSCRIBERS rows.
+
+/** A subscriber row, as far as membership is concerned. */
+export interface MembershipSubscriberRow {
+  email: string;
+  subscribe_time: number;
+}
+
+/** An unsubscribe record, as far as membership is concerned. */
+export interface MembershipUnsubscribeRow {
+  email: string;
+  unsubscribe_time: number;
+}
+
+/** An address a send to the list reaches. */
+export interface MailingListMember {
+  email: string;
+  /** When the address subscribed (Unix ms). */
+  subscribe_time: number;
+}
+
+/** A subscriber that a send to the list skips, because it unsubscribed. */
+export interface UnsubscribedMailingListSubscriber {
+  email: string;
+  /** When the address subscribed (Unix ms). */
+  subscribe_time: number;
+  /** The address's latest unsubscribe from the list (Unix ms). */
+  unsubscribe_time: number;
+}
+
+export interface MailingListMembership {
+  /** Active members, most recently subscribed first. */
+  members: MailingListMember[];
+  /** Subscribers who unsubscribed, most recently subscribed first. */
+  unsubscribed: UnsubscribedMailingListSubscriber[];
+}
+
+/**
+ * Splits ONE mailing list's subscriber rows into active members and
+ * unsubscribed subscribers. Each address appears once (the most recent
+ * subscription wins, keeping its original spelling); an address with any
+ * unsubscribe record for the list is never a member. Unsubscribe records of
+ * addresses that never subscribed are ignored.
+ */
+export function resolveMailingListMembership(
+  subscribers: readonly MembershipSubscriberRow[],
+  unsubscribeRecords: readonly MembershipUnsubscribeRow[],
+): MailingListMembership {
+  const latestUnsubscribe = new Map<string, number>();
+  for (const record of unsubscribeRecords) {
+    const key = record.email.toLowerCase();
+    const previous = latestUnsubscribe.get(key);
+    if (previous === undefined || record.unsubscribe_time > previous) {
+      latestUnsubscribe.set(key, record.unsubscribe_time);
+    }
+  }
+
+  // Newest first; Array.prototype.sort is stable, so ties keep input order.
+  const newestFirst = [...subscribers].sort(
+    (a, b) => b.subscribe_time - a.subscribe_time,
+  );
+
+  const seen = new Set<string>();
+  const members: MailingListMember[] = [];
+  const unsubscribed: UnsubscribedMailingListSubscriber[] = [];
+  for (const { email, subscribe_time } of newestFirst) {
+    const key = email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const unsubscribe_time = latestUnsubscribe.get(key);
+    if (unsubscribe_time === undefined) {
+      members.push({ email, subscribe_time });
+    } else {
+      unsubscribed.push({ email, subscribe_time, unsubscribe_time });
+    }
+  }
+
+  return { members, unsubscribed };
+}

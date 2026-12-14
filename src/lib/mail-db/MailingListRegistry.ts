@@ -18,11 +18,35 @@ import {
   pendingSubscriptionRowSchema,
   type PendingSubscription,
 } from "./pending-subscriptions-table";
+import {
+  resolveMailingListMembership,
+  type MailingListMembership,
+  type MembershipUnsubscribeRow,
+} from "./mailing-list-membership";
 import type {
   CreatePendingSubscriptionInput,
   CreatePendingSubscriptionResult,
   IMailingListRegistry,
+  SubscriberMembership,
 } from "./IMailingListRegistry";
+
+/** A BIGINT millisecond column, which the driver may return as a string. */
+function toMillis(value: number | string): number {
+  return typeof value === "number" ? value : Number.parseInt(value);
+}
+
+/** Groups rows by mailing list ID. */
+function groupByMailingList<T extends { mailing_list_id: string }>(
+  rows: readonly T[],
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.mailing_list_id);
+    if (group) group.push(row);
+    else groups.set(row.mailing_list_id, [row]);
+  }
+  return groups;
+}
 
 export class MailingListRegistry implements IMailingListRegistry {
   private readonly dbh: ServerlessDatabase;
@@ -190,13 +214,134 @@ export class MailingListRegistry implements IMailingListRegistry {
       .orderBy("subscribe_time", "desc")
       .execute();
 
-    const parsed = result.map(this.parseMailingListSubscriberDefinition);
+    return this.parseSubscriberRows(result);
+  }
+
+  private parseSubscriberRows(
+    rows: readonly MailingListSubscriber[],
+  ): MailingListSubscriber[] {
+    const parsed = rows.map(this.parseMailingListSubscriberDefinition);
 
     if (!parsed.every(this.isValidMailingListSubscriberDefinition)) {
       throw new Error("Failed to parse subscriber definitions from database!");
     }
 
-    return parsed satisfies readonly MailingListSubscriber[];
+    return parsed satisfies MailingListSubscriber[];
+  }
+
+  public async getMailingListMembership(
+    mailing_list_id: MailingListDefinition["mailing_list_id"],
+  ): Promise<MailingListMembership> {
+    const [subscribers, unsubscribeRows] = await Promise.all([
+      this.listSubscribers(mailing_list_id),
+      this.db
+        .selectFrom("unsubscribe_records")
+        .select(["email", "unsubscribe_time"])
+        .where("mailing_list_id", "=", mailing_list_id)
+        .execute(),
+    ]);
+
+    return resolveMailingListMembership(
+      subscribers,
+      unsubscribeRows.map(
+        (row): MembershipUnsubscribeRow => ({
+          email: row.email,
+          unsubscribe_time: toMillis(row.unsubscribe_time),
+        }),
+      ),
+    );
+  }
+
+  public async listMailingListMemberships(): Promise<
+    ReadonlyMap<MailingListDefinition["mailing_list_id"], MailingListMembership>
+  > {
+    const [subscriberRows, unsubscribeRows] = await Promise.all([
+      this.db.selectFrom("subscribers").selectAll().execute(),
+      this.db
+        .selectFrom("unsubscribe_records")
+        .select(["mailing_list_id", "email", "unsubscribe_time"])
+        .execute(),
+    ]);
+
+    const unsubscribesByList = groupByMailingList(
+      unsubscribeRows.map((row) => ({
+        mailing_list_id: row.mailing_list_id,
+        email: row.email,
+        unsubscribe_time: toMillis(row.unsubscribe_time),
+      })),
+    );
+
+    const memberships = new Map<string, MailingListMembership>();
+    for (const [mailing_list_id, subscribers] of groupByMailingList(
+      this.parseSubscriberRows(subscriberRows),
+    )) {
+      memberships.set(
+        mailing_list_id,
+        resolveMailingListMembership(
+          subscribers,
+          unsubscribesByList.get(mailing_list_id) ?? [],
+        ),
+      );
+    }
+    return memberships;
+  }
+
+  public async listSubscriberMemberships(
+    email: string,
+  ): Promise<readonly SubscriberMembership[]> {
+    const address = email.toLowerCase();
+    const [subscriberRows, unsubscribeRows] = await Promise.all([
+      this.db
+        .selectFrom("subscribers")
+        .selectAll()
+        .where((eb) => eb(eb.fn("lower", ["email"]), "=", address))
+        .orderBy("subscribe_time", "asc")
+        .execute(),
+      this.db
+        .selectFrom("unsubscribe_records")
+        .select(["mailing_list_id", "email", "unsubscribe_time"])
+        .where((eb) => eb(eb.fn("lower", ["email"]), "=", address))
+        .execute(),
+    ]);
+
+    const unsubscribesByList = groupByMailingList(
+      unsubscribeRows.map((row) => ({
+        mailing_list_id: row.mailing_list_id,
+        email: row.email,
+        unsubscribe_time: toMillis(row.unsubscribe_time),
+      })),
+    );
+
+    // Membership of one address in a list depends only on that address's own
+    // rows, so the shared rule applied to them decides its status.
+    const memberships: SubscriberMembership[] = [];
+    for (const [mailing_list_id, subscribers] of groupByMailingList(
+      this.parseSubscriberRows(subscriberRows),
+    )) {
+      const { members, unsubscribed } = resolveMailingListMembership(
+        subscribers,
+        unsubscribesByList.get(mailing_list_id) ?? [],
+      );
+      for (const member of members) {
+        memberships.push({
+          mailing_list_id,
+          email: member.email,
+          status: "active",
+          subscribe_time: member.subscribe_time,
+          unsubscribe_time: null,
+        });
+      }
+      for (const subscriber of unsubscribed) {
+        memberships.push({
+          mailing_list_id,
+          email: subscriber.email,
+          status: "unsubscribed",
+          subscribe_time: subscriber.subscribe_time,
+          unsubscribe_time: subscriber.unsubscribe_time,
+        });
+      }
+    }
+    return memberships.sort((a, b) => a.subscribe_time - b.subscribe_time);
   }
 
   public async isAlreadySubscribed(
