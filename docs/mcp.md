@@ -2,15 +2,18 @@
 
 The mail server is an [MCP](https://modelcontextprotocol.io) server: admins can
 connect Claude Code, claude.ai, Claude Desktop or any other MCP client to it and
-ask about the mailing lists in plain language ("who is on the Newsletter list?",
-"which lists is alice@example.com on?").
+ask about the mailing lists, email templates, test emails and mail transports in
+plain language ("who is on the Newsletter list?", "which lists is
+alice@example.com on?", "show me the password reset email with a 15 minute
+link", "what did the last test email to bob@example.com say?").
 
 - **Endpoint:** `https://<your-mail-server>/mcp` (Streamable HTTP; both the
   2026-07-28 protocol and 2025-era clients are served).
 - **Who may connect:** admins only. Each person signs in with their own account
   through OAuth; the server checks, on every request, that the token is valid,
   not revoked, and belongs to a user with the admin flag.
-- **What it can do:** read only. No tool changes anything.
+- **What it can do:** read only. No tool sends email or changes anything
+  (rendering a template sends nothing).
 - **Scopes:** each tool requires an API scope (below), which the agent asks
   for when you sign in. A token without a tool's scope gets `403
   insufficient_scope` for that tool, so an agent can only use what you granted.
@@ -25,6 +28,11 @@ commands: **`/admin/mcp`** ("Connect an AI agent (MCP)" on the dashboard).
 | `list_mailing_lists` | Every mailing list (public and private) with its `member_count` and `unsubscribed_count`. | `mail:mailing-lists.read` |
 | `list_mailing_list_members` | Who is in one list. Default: active members. `status: "unsubscribed"` or `"all"` widens it. Paged (`limit` up to 250, default 100; follow `next_offset`). | `mail:subscribers.read` |
 | `find_subscriber_memberships` | Which lists one email address is in (case-insensitive), and whether it is still active in each. | `mail:subscribers.read` |
+| `list_email_templates` | Every email template: its ID, what it is for, the props it takes, and sample props. | `mail:templates.read` |
+| `render_email_template` | Renders a template with the `props` you give (default: its sample props) to the HTML and plain text an email would carry; `format: "text"` or `"html"` returns one. Props that don't fit are a tool error naming the prop. Sends nothing. | `mail:templates.read` |
+| `list_test_emails` | The emails the fake-send `test-database-transport` captured instead of delivering, newest first: sender, recipients, subject, attachments (no bodies). Paged (`limit` up to 100, default 20; follow `next_offset`). | `mail:test-emails.read` |
+| `read_test_email` | One captured email in full: HTML and text bodies and attachments (their base64 bytes only with `include_attachment_content`). | `mail:test-emails.read` |
+| `list_mail_transports` | Each transport (`resend`, `smtp`, `test-database-transport`): whether it is configured, enabled and the default. Never credentials; there is no tool that changes a transport. | `mail:transports.read` |
 
 The scopes are defined in `api-scopes.json` (synced to the auth server; see setup step 4)
 and `src/lib/mail-server-api-scopes.ts`. Connecting and listing the tools need
@@ -32,7 +40,8 @@ no scope; a call to a tool whose scope the token lacks is answered with HTTP
 `403` and `WWW-Authenticate: Bearer error="insufficient_scope",
 scope="<the tool's scope>", resource_metadata="..."`, so the client can ask
 you for it (step-up authorization). The `401` that starts sign-in names every
-tool's scope (`scope="mail:mailing-lists.read mail:subscribers.read"`), and
+tool's scope (`scope="mail:mailing-lists.read mail:subscribers.read
+mail:templates.read mail:test-emails.read mail:transports.read"`), and
 `/.well-known/oauth-protected-resource` lists all of this API's scopes in
 `scopes_supported`.
 
@@ -44,8 +53,10 @@ tools, `/api/send`, `GET /api/mailing-lists/subscribers` and the
 unsubscribed addresses too, marked `unsubscribed`. The rule lives in one place,
 `src/lib/mail-db/mailing-list-membership.ts`.
 
-Results contain subscribers' email addresses. They go to the model provider of
-whichever agent you connect, like anything else you paste into it.
+Results contain subscribers' email addresses, and test emails their full
+content (including links meant for their recipients, such as password reset
+links in test sends). They go to the model provider of whichever agent you
+connect, like anything else you paste into it.
 
 ## One-time setup (operators)
 
@@ -100,10 +111,12 @@ On the SchemaVaults auth server, open this mail server's API server (its ID is
    sets `SYNC_API_SCOPES_ON_BUILD=true` instead, and its Production build
    syncs them. The manifest lets dynamically registered clients be granted
    only the tools' scopes (`allow_dynamic_clients: true` on
-   `mail:mailing-lists.read` and `mail:subscribers.read`); an agent
-   registered that way can't be granted the
-   admin console's other scopes (API keys, settings, sending). A pre-registered
-   client is limited by its app's scope allowances on the auth server instead.
+   `mail:mailing-lists.read`, `mail:subscribers.read`, `mail:templates.read`,
+   `mail:test-emails.read` and `mail:transports.read`, all read-only); an
+   agent registered that way can't be granted the admin console's other
+   scopes (sending, API keys, settings, changing transports). A
+   pre-registered client is limited by its app's scope allowances on the
+   auth server instead.
 
 ### 3. Reachability
 
@@ -207,7 +220,8 @@ for the `resource` the metadata names (RFC 8707). The token goes in
   scopes it was granted: the REST API accepts it too (its audience is the
   resource URL), but only for operations requiring a scope it carries (every
   operation an access token can call requires one). An agent that signed in
-  for the tools can read mailing lists and subscribers, nothing else. Still,
+  for the tools can read mailing lists, subscribers, templates, test emails
+  and transports, nothing else: it cannot send, nor change anything. Still,
   sign it out (`claude mcp logout`, or disconnect the connector) when it no
   longer needs access.
 - Mail-server API keys are not accepted: they only send mail, within their
@@ -220,7 +234,10 @@ for the `resource` the metadata names (RFC 8707). The token goes in
   request (stateless, so it runs on serverless hosts) with
   `@modelcontextprotocol/server`'s `createMcpHandler`; `src/lib/mcp/auth.ts`
   authenticates with the operations runtime's `resolveAuth` and the REST API's
-  credential resolvers; `src/lib/mcp/mailing-list-tools.ts` holds the tools.
+  credential resolvers. The tools live in `src/lib/mcp/*-tools.ts`
+  (mailing lists, templates, test emails, transports), sharing
+  `tool-helpers.ts`; their database reads are `McpToolDataSources`
+  (`server.ts`), which tests replace with fakes.
 - A new tool: register it in `src/lib/mcp/` with zod `inputSchema` /
   `outputSchema` (from `@/lib/zod-openapi`), read-only `annotations` when it
   is, its scope gate (`toolScope(name)`: the SDK's `scopeChallenge` plus the
@@ -229,6 +246,8 @@ for the `resource` the metadata names (RFC 8707). The token goes in
   (`src/lib/mcp/tool-catalog.ts`, shown on `/admin/mcp`) and the table here. A
   new scope goes in `src/lib/mail-server-api-scopes.ts` and `api-scopes.json`
   (with `allow_dynamic_clients: true`, which a test requires of every tool's
-  scope).
+  scope — and of no other scope).
 - `src/lib/mcp/__tests__/mcp-server.test.ts` drives the endpoint with the real
-  MCP client over both protocol eras, plus raw 2025-era JSON-RPC.
+  MCP client over both protocol eras, plus raw 2025-era JSON-RPC;
+  `mcp-read-tools.test.ts` covers the template, test email and transport
+  tools.

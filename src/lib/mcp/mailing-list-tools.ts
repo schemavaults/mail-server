@@ -1,11 +1,6 @@
 import "server-only";
 
-import {
-  requireScopes,
-  type McpServer,
-  type ServerContext,
-  type ToolAnnotations,
-} from "@modelcontextprotocol/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "@/lib/zod-openapi";
 import type {
   MailingListMembership,
@@ -13,17 +8,22 @@ import type {
 } from "@/lib/mail-db";
 import type { IMailingListRegistry } from "@/lib/mail-db/IMailingListRegistry";
 import type { MailingListDefinition } from "@/lib/mailing-list-definition";
-import { mcpToolScope } from "./tool-catalog";
+import {
+  isoTimestamp,
+  READ_ONLY,
+  result,
+  runOrFail,
+  toIso,
+  toolError,
+  toolScope,
+} from "./tool-helpers";
 
 // Read-only MCP tools answering "who is in each mailing list". Membership is
 // always the shared rule of mailing-list-membership.ts (subscribers minus
 // unsubscribed addresses): exactly who a send to the list reaches.
 //
-// Each tool requires the API scope MCP_TOOL_CATALOG names for it
-// (./tool-catalog.ts). A call whose token lacks it never reaches the tool:
-// the SDK answers HTTP 403 with an `insufficient_scope` challenge naming the
-// scope (`scopeChallenge`), so the MCP client can ask the user for it. The
-// tools check it again themselves and fail closed (`scopeRefusal`).
+// Each tool requires the API scope MCP_TOOL_CATALOG names for it (see
+// toolScope() in ./tool-helpers.ts).
 
 /** The registry reads the tools need (a fake in tests). */
 export type McpMailingListReader = Pick<
@@ -41,21 +41,6 @@ export type WithMailingListReader = <T>(
 
 /** Default and largest page of list_mailing_list_members. */
 export const MEMBERS_PAGE_SIZE = { default: 100, max: 250 } as const;
-
-const READ_ONLY: ToolAnnotations = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-};
-
-const isoTimestamp = z
-  .string()
-  .describe("ISO 8601 timestamp (UTC).");
-
-function toIso(ms: number): string {
-  return new Date(ms).toISOString();
-}
 
 const membershipStatus = z
   .enum(["active", "unsubscribed"])
@@ -188,56 +173,18 @@ const findMembershipsOutput = z.object({
 
 const NO_MEMBERS: MailingListMembership = { members: [], unsubscribed: [] };
 
-/** A tool result carrying `output` as both structured and text content. */
-function result<T extends Record<string, unknown>>(output: T) {
-  return {
-    content: [{ type: "text" as const, text: JSON.stringify(output) }],
-    structuredContent: output,
-  };
-}
-
-function toolError(message: string) {
-  return {
-    content: [{ type: "text" as const, text: message }],
-    isError: true as const,
-  };
-}
-
 /** Runs a read, answering a generic tool error (and logging) on failure. */
 async function readOrFail<T>(
   tool: string,
   withReader: WithMailingListReader,
   read: (reader: McpMailingListReader) => Promise<T>,
-): Promise<{ ok: true; value: T } | { ok: false }> {
-  try {
-    return { ok: true, value: await withReader(read) };
-  } catch (e: unknown) {
-    console.error(`[mcp] ${tool} failed: `, e);
-    return { ok: false };
-  }
+) {
+  return await runOrFail(tool, () => withReader(read));
 }
 
 const READ_FAILED = toolError(
   "Failed to read mailing lists from the database. Try again later.",
 );
-
-/**
- * The scope gate of one tool: the SDK's `insufficient_scope` challenge, and
- * the tool's own check of the same scope.
- */
-function toolScope(tool: string) {
-  const { scope } = mcpToolScope(tool);
-  return {
-    scopeChallenge: requireScopes(scope),
-    /** A tool error when the call's token lacks the scope, else null. */
-    scopeRefusal: (ctx: ServerContext) =>
-      ctx.http?.authInfo?.scopes.includes(scope) === true
-        ? null
-        : toolError(
-            `This tool requires the '${scope}' scope, which your access token was not granted. Sign in again and grant it.`,
-          ),
-  };
-}
 
 // ---- registration -----------------------------------------------------------
 

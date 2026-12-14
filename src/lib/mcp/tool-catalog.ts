@@ -1,7 +1,7 @@
 // The MCP tools, as /admin/mcp lists them for people (client-safe), with the
 // API scope each requires. The descriptions models read live with the tools
-// (./mailing-list-tools.ts), which take their scope from here; a test keeps
-// the two name lists equal.
+// (./*-tools.ts), which take their scope from here; a test keeps the two
+// name lists equal. Every tool only reads.
 
 import type { ScopeDefinition } from "@schemavaults/auth-common/scopes";
 import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
@@ -35,6 +35,36 @@ export const MCP_TOOL_CATALOG: readonly McpToolSummary[] = [
     summary:
       "Which lists one email address is in, and whether it is still an active member of each.",
     scope: mailServerApiScopes.subscribersRead,
+  },
+  {
+    name: "list_email_templates",
+    summary:
+      "Every email template, with what it is for, the props it takes and sample props.",
+    scope: mailServerApiScopes.templatesRead,
+  },
+  {
+    name: "render_email_template",
+    summary:
+      "Renders a template with the props you give (or its sample props) to the HTML and plain text an email would carry. Sends nothing.",
+    scope: mailServerApiScopes.templatesRead,
+  },
+  {
+    name: "list_test_emails",
+    summary:
+      "The emails captured by the test transport instead of being delivered, newest first: senders, recipients, subjects and attachments. Paged.",
+    scope: mailServerApiScopes.testEmailsRead,
+  },
+  {
+    name: "read_test_email",
+    summary:
+      "One captured test email in full: its HTML and plain text bodies and its attachments.",
+    scope: mailServerApiScopes.testEmailsRead,
+  },
+  {
+    name: "list_mail_transports",
+    summary:
+      "The mail transports, and which are configured, enabled and the default. Read-only: transports are changed in the admin console.",
+    scope: mailServerApiScopes.transportsRead,
   },
 ];
 

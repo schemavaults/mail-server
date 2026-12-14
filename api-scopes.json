@@ -9,7 +9,7 @@
     {
       "scope": "mail:templates.read",
       "description": "View the email templates and render previews of them",
-      "allow_dynamic_clients": false
+      "allow_dynamic_clients": true
     },
     {
       "scope": "mail:mailing-lists.read",
@@ -29,7 +29,7 @@
     {
       "scope": "mail:test-emails.read",
       "description": "Read the emails captured by the test transport, content included",
-      "allow_dynamic_clients": false
+      "allow_dynamic_clients": true
     },
     {
       "scope": "mail:send-log.read",
@@ -49,7 +49,7 @@
     {
       "scope": "mail:transports.read",
       "description": "View the mail transports and which of them are enabled",
-      "allow_dynamic_clients": false
+      "allow_dynamic_clients": true
     },
     {
       "scope": "mail:transports.write",

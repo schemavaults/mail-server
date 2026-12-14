@@ -7,7 +7,7 @@ import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
-import { EmailTemplatesCatalog } from "@/lib/EmailTemplatesCatalog";
+import { listEmailTemplateSummaries } from "@/lib/EmailTemplatesCatalog";
 
 const emailTemplateListItemSchema = z
   .object({
@@ -46,13 +46,7 @@ export const listEmailTemplates = defineOperation({
   handler: async (ctx) => {
     let entries: EmailTemplateListItem[];
     try {
-      entries = await Promise.all(
-        Object.values(EmailTemplatesCatalog).map(async (load) => {
-          const EntryClass = await load();
-          const entry = new EntryClass();
-          return { id: entry.id, description: entry.description };
-        }),
-      );
+      entries = await listEmailTemplateSummaries();
     } catch (e: unknown) {
       console.error("Failed to list email templates: ", e);
       throw internalError("Failed to list email templates!");

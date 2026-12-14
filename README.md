@@ -6,8 +6,9 @@ This is an application that manages mailing lists and e-mail templates. Allows s
 
 ## Connecting AI agents (MCP)
 
-The server exposes read-only mailing list tools over MCP at `/mcp`, for admins'
-AI agents (Claude Code, claude.ai connectors, ...). See [docs/mcp.md](./docs/mcp.md)
+The server exposes read-only tools over MCP at `/mcp` (mailing lists and their
+members, email templates and their rendering, captured test emails, mail
+transports), for admins' AI agents (Claude Code, claude.ai connectors, ...). See [docs/mcp.md](./docs/mcp.md)
 for the setup, and `/admin/mcp` in the admin console for copy-paste instructions.
 
 ## API scopes

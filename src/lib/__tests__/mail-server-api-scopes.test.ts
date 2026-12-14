@@ -77,6 +77,25 @@ describe("api-scopes.json", () => {
       expect(dynamic.has(tool.scope.scope), tool.name).toBe(true);
     }
   });
+
+  it("lets dynamically registered clients have only the MCP tools' scopes", () => {
+    // Every tool only reads, so a dynamic client can never be granted a
+    // scope that sends mail or changes anything.
+    const dynamic = manifest.scopes
+      .filter((entry) => entry.allow_dynamic_clients === true)
+      .map((entry) => entry.scope)
+      .sort();
+    expect(dynamic).toEqual(
+      [...new Set(MCP_TOOL_CATALOG.map((tool) => tool.scope.scope))].sort(),
+    );
+    expect(dynamic).toEqual([
+      "mail:mailing-lists.read",
+      "mail:subscribers.read",
+      "mail:templates.read",
+      "mail:test-emails.read",
+      "mail:transports.read",
+    ]);
+  });
 });
 
 describe("the scope catalogue", () => {

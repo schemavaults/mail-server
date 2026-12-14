@@ -2,7 +2,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { OperationError } from "@schemavaults/openapi-operations";
-import { createMailServerMcpServer, createMcpApp } from "../server";
+import {
+  createMailServerMcpServer,
+  createMcpApp,
+  type McpToolDataSources,
+} from "../server";
 import { MCP_TOOL_CATALOG } from "../tool-catalog";
 import type {
   McpMailingListReader,
@@ -16,7 +20,7 @@ import type { SubscriberMembership } from "@/lib/mail-db";
 // bearer-token requirement, each tool's API scope, and the mailing list
 // tools over both protocol eras (the v2 client speaks 2026-07-28; the raw
 // requests are a 2025-era client's). Credential resolvers and the database
-// are injected fakes.
+// are injected fakes. The other tools' own tests: ./mcp-read-tools.test.ts.
 
 const ORIGIN = "https://mail.acme.test";
 const MCP_URL = `${ORIGIN}/mcp`;
@@ -28,7 +32,11 @@ const UNSCOPED_ADMIN_TOKEN = "unscoped-admin-access-token";
 /** An admin's token granted `mail:mailing-lists.read` only. */
 const LISTS_ONLY_ADMIN_TOKEN = "lists-only-admin-access-token";
 const USER_TOKEN = "non-admin-access-token";
-const MCP_SCOPES = "mail:mailing-lists.read mail:subscribers.read";
+/** An admin's token granted exactly `scopes` (see the resolver below). */
+const scopedToken = (scopes: readonly string[]) => `scoped:${scopes.join(",")}`;
+/** Every MCP tool's scope, in MCP_TOOL_CATALOG order. */
+const MCP_SCOPES =
+  "mail:mailing-lists.read mail:subscribers.read mail:templates.read mail:test-emails.read mail:transports.read";
 const API_KEY = "svlts_mail_pk_some-api-key";
 
 const NEWSLETTER = "11111111-1111-4111-8111-111111111111";
@@ -125,8 +133,27 @@ const principal = (
   clientId: "dynamic-client-123",
 });
 
+/** Arguments each tool accepts (its scope is what these tests are about). */
+const TOOL_ARGUMENTS: Record<string, Record<string, unknown>> = {
+  list_mailing_lists: {},
+  list_mailing_list_members: { mailing_list_id: NEWSLETTER },
+  find_subscriber_memberships: { email: "alice@example.com" },
+  list_email_templates: {},
+  render_email_template: { template_id: "password-reset", format: "text" },
+  list_test_emails: {},
+  read_test_email: { test_email_id: "44444444-4444-4444-8444-444444444444" },
+  list_mail_transports: {},
+};
+
+const DATA_SOURCES: McpToolDataSources = {
+  withMailingListReader: withReader,
+  withTestEmailReader: async (read) =>
+    await read({ listEmails: async () => [], getEmail: async () => null }),
+  loadTransportStatuses: async () => [],
+};
+
 const app = createMcpApp({
-  withReader,
+  ...DATA_SOURCES,
   authResolvers: {
     "schemavaults-access-token": async (c, scheme) => {
       const token = bearer(c.req.raw);
@@ -137,6 +164,10 @@ const app = createMcpApp({
       }
       if (token === LISTS_ONLY_ADMIN_TOKEN) {
         return principal(scheme.name, true, "mail:mailing-lists.read");
+      }
+      if (token.startsWith("scoped:")) {
+        const scopes = token.slice("scoped:".length).split(",").join(" ");
+        return principal(scheme.name, true, scopes);
       }
       if (token === USER_TOKEN) return principal(scheme.name, false);
       throw new OperationError(
@@ -354,6 +385,26 @@ describe("/mcp API scopes", () => {
     }
   });
 
+  test("every tool is refused to a token holding every other tool's scope", async () => {
+    expect(Object.keys(TOOL_ARGUMENTS).sort()).toEqual(
+      MCP_TOOL_CATALOG.map((tool) => tool.name).sort(),
+    );
+    for (const { name, scope } of MCP_TOOL_CATALOG) {
+      const args = TOOL_ARGUMENTS[name] ?? {};
+      const others = MCP_SCOPES.split(" ").filter((s) => s !== scope.scope);
+      const allowed = await app.fetch(
+        legacyToolCall(name, args, scopedToken(MCP_SCOPES.split(" "))),
+      );
+      expect(allowed.status, name).toBe(200);
+
+      const refused = await app.fetch(legacyToolCall(name, args, scopedToken(others)));
+      expect(refused.status, name).toBe(403);
+      expect(refused.headers.get("WWW-Authenticate"), name).toContain(
+        `scope="${scope.scope}"`,
+      );
+    }
+  });
+
   test("a 2026-07-28 client gets the same challenge", async () => {
     const client = new Client(
       { name: "mcp-server-test", version: "1.0.0" },
@@ -382,7 +433,7 @@ describe("/mcp API scopes", () => {
   test("the tools themselves fail closed without a verified token", async () => {
     // No HTTP layer, so no authInfo: the SDK's challenge leaves such a call
     // to the authentication gate, and the tool must refuse it on its own.
-    const server = createMailServerMcpServer(withReader);
+    const server = createMailServerMcpServer(DATA_SOURCES);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: "mcp-server-test", version: "1.0.0" });
@@ -391,12 +442,7 @@ describe("/mcp API scopes", () => {
       for (const { name } of MCP_TOOL_CATALOG) {
         const result = await client.callTool({
           name,
-          arguments:
-            name === "list_mailing_list_members"
-              ? { mailing_list_id: NEWSLETTER }
-              : name === "find_subscriber_memberships"
-                ? { email: "alice@example.com" }
-                : {},
+          arguments: TOOL_ARGUMENTS[name],
         });
         expect(result.isError, name).toBe(true);
         expect(JSON.stringify(result.content), name).toContain("requires the 'mail:");
@@ -474,12 +520,17 @@ describe.each(ERAS)("/mcp tools, $era client", ({ negotiated, options }) => {
     expect(client.getServerVersion()).toMatchObject({ name: "mail-server" });
   });
 
-  test("lists three read-only tools, all on /admin/mcp", async () => {
+  test("lists eight read-only tools, all on /admin/mcp", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "find_subscriber_memberships",
+      "list_email_templates",
+      "list_mail_transports",
       "list_mailing_list_members",
       "list_mailing_lists",
+      "list_test_emails",
+      "read_test_email",
+      "render_email_template",
     ]);
     expect(MCP_TOOL_CATALOG.map((tool) => tool.name).sort()).toEqual(
       tools.map((tool) => tool.name).sort(),
