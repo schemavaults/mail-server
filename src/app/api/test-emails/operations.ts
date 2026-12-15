@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { apiKeyIdOf, defineOperation } from "@/lib/api/define-operation";
 import { apiKeyOrAdminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -30,7 +31,10 @@ export const listTestEmails = defineOperation({
   summary: "List emails captured by the test-database transport",
   description:
     "Lists emails 'sent' through the fake test-database-transport, newest first. Attachments are listed without their content; read an email by ID for that. Intended for E2E tests verifying the full /api/send flow without real delivery.",
-  auth: apiKeyOrAdminAuth(TEST_EMAILS_ACCESS_NOTES),
+  auth: apiKeyOrAdminAuth(
+    mailServerApiScopes.testEmailsRead,
+    TEST_EMAILS_ACCESS_NOTES,
+  ),
   request: {
     query: z.object({
       limit: z.coerce

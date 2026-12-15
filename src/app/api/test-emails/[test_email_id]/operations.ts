@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { apiKeyIdOf, defineOperation } from "@/lib/api/define-operation";
 import { apiKeyOrAdminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { internalError, notFound } from "@/lib/api/errors";
 import { uuidParam } from "@/lib/api/params";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
@@ -25,7 +26,10 @@ export const getTestEmail = defineOperation({
   summary: "Read one email captured by the test-database transport",
   description:
     "Reads a single fake-sent email by ID (the ID is also returned as the transport's message ID), including its attachments' base64-encoded content.",
-  auth: apiKeyOrAdminAuth(TEST_EMAILS_ACCESS_NOTES),
+  auth: apiKeyOrAdminAuth(
+    mailServerApiScopes.testEmailsRead,
+    TEST_EMAILS_ACCESS_NOTES,
+  ),
   request: {
     params: z.object({
       test_email_id: uuidParam(

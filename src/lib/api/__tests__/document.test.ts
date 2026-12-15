@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { SCHEMAVAULTS_AUTH_EXTENSION } from "@schemavaults/openapi-operations";
 import packageJson from "../../../../package.json";
 import { buildMailServerOpenApiDocument } from "../document";
+import { MAIL_SERVER_API_SCOPE_LIST } from "@/lib/mail-server-api-scopes";
 import {
   accessTokenBearerScheme,
   accessTokenCookieScheme,
@@ -130,11 +131,36 @@ describe("buildMailServerOpenApiDocument", () => {
         accessTokenCookieScheme.name,
       ],
     });
-    expect(send.security).toContainEqual({ [mailApiKeyScheme.name]: [] });
+    expect(send.security).toContainEqual({
+      [mailApiKeyScheme.name]: ["mail:send"],
+    });
+    expect(send.security).toContainEqual({
+      [accessTokenBearerScheme.name]: ["mail:send"],
+    });
 
     const join = operation("/api/mailing-lists/join", "post");
     expect(join[SCHEMAVAULTS_AUTH_EXTENSION]).toMatchObject({ public: true });
     expect(join.security ?? []).toEqual([]);
+  });
+
+  it("lists the scope each access-token operation requires", () => {
+    const listKeys = operation("/api/admin/api-keys", "get");
+    expect(listKeys.security).toEqual([
+      { [accessTokenBearerScheme.name]: ["mail:api-keys.read"] },
+      { [accessTokenCookieScheme.name]: ["mail:api-keys.read"] },
+    ]);
+    expect(listKeys[SCHEMAVAULTS_AUTH_EXTENSION]).toMatchObject({
+      requiredScopes: ["mail:api-keys.read"],
+    });
+  });
+
+  it("describes every API scope, in catalogue order", () => {
+    expect(doc["x-schemavaults-scopes"]).toEqual(
+      MAIL_SERVER_API_SCOPE_LIST.map(({ scope, description }) => ({
+        scope,
+        description,
+      })),
+    );
   });
 
   it("documents the runtime's own error responses", () => {

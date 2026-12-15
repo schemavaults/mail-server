@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest, internalError } from "@/lib/api/errors";
 import { dataResponse, errorResponses } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
@@ -32,7 +33,7 @@ export const getEmailSendStats = defineOperation({
   tags: [OPENAPI_TAGS.adminEmailSendLog],
   summary: "Count send attempts per transport over time",
   description: `Counts the outbound send attempts recorded in the email send log within \`[from, to)\`, per transport and outcome (delivered/failed): once over the whole range, and per hour/day/week/month bucket aligned to \`timezone\`. Every bucket overlapping the range is returned, empty ones included. A range may span at most ${MAX_EMAIL_SEND_STATS_BUCKETS} buckets.`,
-  auth: adminAuth(),
+  auth: adminAuth(mailServerApiScopes.sendLogRead),
   request: {
     query: z.object({
       from: epochMillisQueryParam.optional().openapi({

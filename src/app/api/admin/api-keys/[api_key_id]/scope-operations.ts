@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "@/lib/zod-openapi";
 import { defineOperation } from "@/lib/api/define-operation";
 import { adminAuth } from "@/lib/api/auth-schemes";
+import { mailServerApiScopes } from "@/lib/mail-server-api-scopes";
 import { badRequest, internalError } from "@/lib/api/errors";
 import { uuidParam } from "@/lib/api/params";
 import {
@@ -98,7 +99,7 @@ export function defineApiKeyScopeOperations<TBody extends z.ZodObject>(
     tags: [OPENAPI_TAGS.adminApiKeys],
     summary: `List an API key's ${opts.scopeName} entries`,
     description: opts.description,
-    auth: adminAuth(),
+    auth: adminAuth(mailServerApiScopes.apiKeysRead),
     request: { params },
     responses: {
       200: dataResponse(
@@ -157,7 +158,7 @@ export function defineApiKeyScopeOperations<TBody extends z.ZodObject>(
     tags: [OPENAPI_TAGS.adminApiKeys],
     summary: `Add a ${opts.entryName} to an API key's ${opts.scopeName}`,
     description: opts.description,
-    auth: adminAuth(),
+    auth: adminAuth(mailServerApiScopes.apiKeysWrite),
     request: { params, body },
     responses: {
       200: messageResponse(`The ${opts.entryName} was added.`),
@@ -183,7 +184,7 @@ export function defineApiKeyScopeOperations<TBody extends z.ZodObject>(
     tags: [OPENAPI_TAGS.adminApiKeys],
     summary: `Remove a ${opts.entryName} from an API key's ${opts.scopeName}`,
     description: opts.description,
-    auth: adminAuth(),
+    auth: adminAuth(mailServerApiScopes.apiKeysWrite),
     request: { params, body },
     responses: {
       200: messageResponse(`The ${opts.entryName} was removed.`),

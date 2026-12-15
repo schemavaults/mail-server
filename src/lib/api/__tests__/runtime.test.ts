@@ -9,16 +9,27 @@ import {
   SCHEMAVAULTS_AUTH_RESOLVER_ERROR_CODES,
 } from "@schemavaults/auth-server-sdk/dist/openapi-operations/create-schemavaults-auth-resolvers.js";
 import { readCookie } from "@schemavaults/auth-server-sdk/dist/openapi-operations/read-cookie.js";
+import { formatScope } from "@schemavaults/auth-common/scopes";
+import {
+  MAIL_SERVER_SIGN_IN_SCOPE,
+  mailServerApiScopes,
+} from "@/lib/mail-server-api-scopes";
 
 // Exercises the route handlers the operations runtime serves, end to end
 // through `serveOperations()`: credential resolution, the admin-only rule for
-// access tokens, API keys, request validation and CORS. Credential
+// access tokens, the API scope each operation requires, API keys, request
+// validation and CORS. Credential
 // verification and the CORS allowlist are stubbed so no database or auth
 // server is needed; the operations exercised never reach the database.
 
 const VALID_API_KEY = "svlts_mail_pk_valid-test-key";
 const VALID_API_KEY_ID = "0f4b4a52-8b1f-4f8e-9b7a-3f4d1e2c5a6b";
+/** An admin signed in to the mail server's console: every API scope. */
 const ADMIN_TOKEN = "admin-access-token";
+/** An admin's token granted no API scope (e.g. signed in before scopes). */
+const UNSCOPED_ADMIN_TOKEN = "unscoped-admin-access-token";
+/** An admin's token granted `mail:templates.read` only. */
+const TEMPLATES_ONLY_ADMIN_TOKEN = "templates-only-admin-access-token";
 /** Makes the stubbed SDK resolver fail as when JWKS access is unconfigured. */
 const UNCONFIGURED_TOKEN = "token-while-auth-is-unconfigured";
 const USER_TOKEN = "non-admin-access-token";
@@ -57,18 +68,25 @@ mock.module("@schemavaults/auth-server-sdk/openapi-operations", () => ({
             "Authentication is not configured on this server: the 'SCHEMAVAULTS_AUTH_JWKS_ACCESS_PRIVATE_KEY' environment variable is not set",
         });
       }
-      if (token !== ADMIN_TOKEN && token !== USER_TOKEN) {
+      const scopeOfToken: Record<string, string> = {
+        [ADMIN_TOKEN]: formatScope(MAIL_SERVER_SIGN_IN_SCOPE),
+        [UNSCOPED_ADMIN_TOKEN]: "openid email profile",
+        [TEMPLATES_ONLY_ADMIN_TOKEN]: mailServerApiScopes.templatesRead.scope,
+        [USER_TOKEN]: formatScope(MAIL_SERVER_SIGN_IN_SCOPE),
+      };
+      const scope = scopeOfToken[token];
+      if (scope === undefined) {
         throw new OperationError(401, {
           error: "invalid_token",
           message: "The access token is invalid or has expired",
         });
       }
-      const admin = token === ADMIN_TOKEN;
+      const admin = token !== USER_TOKEN;
       return {
         scheme: scheme.name,
         user: { uid: "8d7f6e5c-4b3a-4291-8f7e-6d5c4b3a2910", admin },
         isAdmin: admin,
-        scope: null,
+        scope,
       };
     },
     "schemavaults-access-token-cookie": async () => null,
@@ -95,6 +113,9 @@ const adminTemplates = await import("@/app/api/admin/templates/route");
 const templates = await import("@/app/api/templates/route");
 const unsubscribe = await import("@/app/api/mailing-lists/unsubscribe/route");
 const join = await import("@/app/api/mailing-lists/join/route");
+const subscribers = await import(
+  "@/app/api/mailing-lists/subscribers/route"
+);
 const allowlist = await import(
   "@/app/api/admin/api-keys/[api_key_id]/allowlist/route"
 );
@@ -106,9 +127,8 @@ const adminBranding = await import(
 );
 const { serveOperations } = await import("../app");
 const { apiKeyIdOf } = await import("../define-operation");
-const { mailApiKeyScheme, accessTokenBearerScheme } = await import(
-  "../auth-schemes"
-);
+const { mailApiKeyScheme, accessTokenBearerScheme, apiKeyOrAdminAuth } =
+  await import("../auth-schemes");
 const { sendEmail } = await import("@/app/api/send/operations");
 
 function request(
@@ -188,6 +208,79 @@ describe("admin-only operations", () => {
   });
 });
 
+describe("API scopes", () => {
+  it("refuse an admin's token without the operation's scope", async () => {
+    const res = await adminTemplates.GET(
+      request("/api/admin/templates", { token: UNSCOPED_ADMIN_TOKEN }),
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get("WWW-Authenticate")).toBe(
+      'Bearer error="insufficient_scope", scope="mail:templates.read"',
+    );
+    expect(await json(res)).toMatchObject({
+      success: false,
+      error: "insufficient_scope",
+      details: {
+        required_scopes: ["mail:templates.read"],
+        missing_scopes: ["mail:templates.read"],
+      },
+    });
+  });
+
+  it("serve a token only the operations its scopes cover", async () => {
+    const templatesRes = await adminTemplates.GET(
+      request("/api/admin/templates", { token: TEMPLATES_ONLY_ADMIN_TOKEN }),
+    );
+    expect(templatesRes.status).toBe(200);
+
+    const statsRes = await emailSendStats.GET(
+      request("/api/admin/email-send-stats?from=0&to=1", {
+        token: TEMPLATES_ONLY_ADMIN_TOKEN,
+      }),
+    );
+    expect(statsRes.status).toBe(403);
+    expect(await json(statsRes)).toMatchObject({
+      error: "insufficient_scope",
+      details: { missing_scopes: ["mail:send-log.read"] },
+    });
+  });
+
+  it("check the scope before the request body", async () => {
+    // Nothing about the request is looked at for a token without the scope.
+    const res = await deploymentSettings.PATCH(
+      request("/api/admin/settings", {
+        method: "PATCH",
+        token: TEMPLATES_ONLY_ADMIN_TOKEN,
+        headers: { "Content-Type": "application/json" },
+        body: "not json",
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await json(res)).toMatchObject({ error: "insufficient_scope" });
+  });
+
+  it("apply to admins' tokens on operations that also take API keys", async () => {
+    const res = await templates.GET(
+      request("/api/templates", { token: UNSCOPED_ADMIN_TOKEN }),
+    );
+    expect(res.status).toBe(403);
+    expect(await json(res)).toMatchObject({ error: "insufficient_scope" });
+  });
+
+  it("let API keys call what their fixed scopes cover", async () => {
+    const res = await templates.GET(
+      request("/api/templates", { token: VALID_API_KEY }),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("refuse to define an API-key operation requiring a scope keys lack", () => {
+    expect(() =>
+      apiKeyOrAdminAuth(mailServerApiScopes.apiKeysWrite, "Never callable."),
+    ).toThrow("API keys do not hold the scope 'mail:api-keys.write'");
+  });
+});
+
 describe("email send stats", () => {
   const DAY = 24 * 60 * 60 * 1000;
 
@@ -225,6 +318,36 @@ describe("email send stats", () => {
     );
     expect(status).toBe(400);
     expect(body.error).toBe("too_many_buckets");
+  });
+});
+
+describe("mailing list subscribers", () => {
+  const LIST_ID = "6f9d2a1e-3b4c-4d5e-8f60-718293a4b5c6";
+
+  async function list(query: string, token: string = ADMIN_TOKEN) {
+    const res = await subscribers.GET(
+      request(`/api/mailing-lists/subscribers?${query}`, { token }),
+    );
+    return { status: res.status, body: await json(res) };
+  }
+
+  it("are admin-only", async () => {
+    const { status } = await list(`mailing_list_id=${LIST_ID}`, USER_TOKEN);
+    expect(status).toBe(403);
+  });
+
+  it("refuse an unknown status filter", async () => {
+    const { status, body } = await list(
+      `mailing_list_id=${LIST_ID}&status=removed`,
+    );
+    expect(status).toBe(400);
+    expect(body.error).toBe("validation_error");
+  });
+
+  it("require a mailing list ID", async () => {
+    const { status, body } = await list("status=active");
+    expect(status).toBe(400);
+    expect(body.error).toBe("validation_error");
   });
 });
 
