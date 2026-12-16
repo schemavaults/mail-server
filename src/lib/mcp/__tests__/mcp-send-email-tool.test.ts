@@ -4,7 +4,7 @@ import { OperationError } from "@schemavaults/openapi-operations";
 import { createMcpApp } from "../server";
 import type { McpEmailSender } from "../send-email-tools";
 import type { WithMailingListReader } from "../mailing-list-tools";
-import type { PreparedSend } from "@/lib/send-request";
+import type { DispatchResult, PreparedSend } from "@/lib/send-request";
 import type { MailTransportKind } from "@/lib/mail-transport";
 import type { SendEmailRequestBody } from "@/app/api/send/send-email-request-body-schema";
 import { badRequest } from "@/lib/api/errors";
@@ -27,6 +27,7 @@ const DEFAULT_SENDER = "Acme <noreply@acme.test>";
 let listMembers: string[];
 let prepareError: unknown;
 let sendError: unknown;
+let sendResult: DispatchResult | undefined;
 let prepareCalls: SendEmailRequestBody[];
 let sends: { prepared: PreparedSend; caller: { uid: string | null; clientId: string } }[];
 
@@ -43,11 +44,25 @@ const sender: McpEmailSender = {
       from: body.from ?? DEFAULT_SENDER,
       to: toList ? [...listMembers] : body.to,
       mailingListId: toList ? NEWSLETTER : null,
+      mailingList: toList
+        ? {
+            mailing_list_id: NEWSLETTER,
+            name: "Newsletter",
+            public: true,
+            senderIdentification: {
+              sender_business_name: "Acme",
+              sender_mailing_address: "1 Example Road",
+              sender_contact: "hello@acme.test",
+            },
+            missingSenderIdentification: [],
+          }
+        : null,
     };
   },
   send: async (prepared, caller) => {
     if (sendError !== null) throw sendError;
     sends.push({ prepared, caller });
+    return sendResult;
   },
 };
 
@@ -99,6 +114,7 @@ beforeEach(() => {
   process.env.SCHEMAVAULTS_RESOURCE_URL = ORIGIN;
   listMembers = ["alice@example.com", "bob@example.com"];
   prepareError = null;
+  sendResult = undefined;
   sendError = null;
   prepareCalls = [];
   sends = [];
@@ -258,6 +274,32 @@ describe("send_email, a client that asks its user", () => {
         "To: every active member of the mailing list 'Newsletter' (2 addresses)",
       );
       expect(sends[0]!.prepared.to).toEqual(["alice@example.com", "bob@example.com"]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  test("reports members whose email failed when the rest of a list send went out", async () => {
+    sendResult = {
+      mailingList: {
+        mailing_list_id: NEWSLETTER,
+        mailing_list_name: "Newsletter",
+        dry_run: false,
+        recipient_count: 2,
+        delivered_count: 1,
+        failed_count: 1,
+        missing_sender_identification: [],
+      },
+    };
+    const { client } = await connect({ era: "2026-07-28", answer: accept });
+    try {
+      const { to: _to, ...rest } = RAW_EMAIL;
+      const result = await callSend(client, { ...rest, mailing_list_id: NEWSLETTER });
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent).toMatchObject({
+        recipient_count: 2,
+        failed_count: 1,
+      });
     } finally {
       await client.close();
     }

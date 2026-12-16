@@ -12,6 +12,12 @@
 export interface MembershipSubscriberRow {
   email: string;
   subscribe_time: number;
+  /**
+   * When the address confirmed its subscription (the consent record, Unix
+   * ms); null when it joined before consent was recorded. Passed through to
+   * the membership when the row carries it.
+   */
+  consent_confirmed_at?: number | null;
 }
 
 /** An unsubscribe record, as far as membership is concerned. */
@@ -25,6 +31,8 @@ export interface MailingListMember {
   email: string;
   /** When the address subscribed (Unix ms). */
   subscribe_time: number;
+  /** When it confirmed (consent record); null = no consent record. */
+  consent_confirmed_at?: number | null;
 }
 
 /** A subscriber that a send to the list skips, because it unsubscribed. */
@@ -34,6 +42,8 @@ export interface UnsubscribedMailingListSubscriber {
   subscribe_time: number;
   /** The address's latest unsubscribe from the list (Unix ms). */
   unsubscribe_time: number;
+  /** When it confirmed (consent record); null = no consent record. */
+  consent_confirmed_at?: number | null;
 }
 
 export interface MailingListMembership {
@@ -55,6 +65,8 @@ export interface MailingListSubscriberStatus {
   subscribe_time: number;
   /** The address's latest unsubscribe from the list (Unix ms); null while active. */
   unsubscribe_time: number | null;
+  /** When it confirmed (consent record); null = no consent record. */
+  consent_confirmed_at?: number | null;
 }
 
 /**
@@ -66,11 +78,16 @@ export function listSubscriberStatuses(
 ): MailingListSubscriberStatus[] {
   return [
     ...membership.members.map(
-      ({ email, subscribe_time }): MailingListSubscriberStatus => ({
+      ({
+        email,
+        subscribe_time,
+        ...consent
+      }): MailingListSubscriberStatus => ({
         email,
         status: "active",
         subscribe_time,
         unsubscribe_time: null,
+        ...consent,
       }),
     ),
     ...membership.unsubscribed.map(
@@ -78,11 +95,13 @@ export function listSubscriberStatuses(
         email,
         subscribe_time,
         unsubscribe_time,
+        ...consent
       }): MailingListSubscriberStatus => ({
         email,
         status: "unsubscribed",
         subscribe_time,
         unsubscribe_time,
+        ...consent,
       }),
     ),
   ].sort((a, b) => b.subscribe_time - a.subscribe_time);
@@ -116,16 +135,23 @@ export function resolveMailingListMembership(
   const seen = new Set<string>();
   const members: MailingListMember[] = [];
   const unsubscribed: UnsubscribedMailingListSubscriber[] = [];
-  for (const { email, subscribe_time } of newestFirst) {
+  for (const row of newestFirst) {
+    const { email, subscribe_time } = row;
     const key = email.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
 
+    // Only rows that carry a consent record field pass one on, so callers
+    // that never read consent see the same shape as before.
+    const consent =
+      row.consent_confirmed_at === undefined
+        ? {}
+        : { consent_confirmed_at: row.consent_confirmed_at };
     const unsubscribe_time = latestUnsubscribe.get(key);
     if (unsubscribe_time === undefined) {
-      members.push({ email, subscribe_time });
+      members.push({ email, subscribe_time, ...consent });
     } else {
-      unsubscribed.push({ email, subscribe_time, unsubscribe_time });
+      unsubscribed.push({ email, subscribe_time, unsubscribe_time, ...consent });
     }
   }
 

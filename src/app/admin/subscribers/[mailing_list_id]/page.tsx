@@ -45,6 +45,7 @@ export default async function SubscribersPage({
 
       return (
         <SubscribersClientView
+          mailing_list_id={mailing_list_id}
           mailing_list_name={mailingListName}
           subscribers={subscribers}
           loadError={loadError}

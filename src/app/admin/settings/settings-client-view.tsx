@@ -29,6 +29,7 @@ import { Nav } from "@/components/Nav";
 import { useMailAppId } from "@/contexts/MailAppIdContext";
 import type { DeploymentSettings } from "@/lib/mail-db/deployment-settings-table";
 import updateDeploymentSettings from "@/lib/client-mail-db-actions/updateDeploymentSettings";
+import SenderIdentificationCard from "./sender-identification-card";
 import {
   browserTimeZone,
   formatDateTime,
@@ -259,6 +260,13 @@ export default function SettingsClientView({
               </div>
             </CardContent>
           </Card>
+
+          <SenderIdentificationCard
+            settings={settings}
+            onSaved={setSettings}
+            getAuthClient={getAuthClient}
+            appId={appId}
+          />
         </section>
       </main>
     </div>

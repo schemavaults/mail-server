@@ -22,6 +22,41 @@ export interface MailingListConfirmationEmailProps {
   senderOrganization?: string;
   productName?: string;
   supportEmail?: string;
+  /**
+   * Who is asking for consent (CASL): the sender's business name, postal
+   * mailing address (lines separated by newlines) and a contact (email,
+   * phone or website). The join and re-confirmation flows pass the
+   * deployment's sender identification settings; when unset, the business
+   * name falls back to `senderOrganization` / the product name and the
+   * contact to the support email, and no address is shown.
+   */
+  senderBusinessName?: string;
+  senderMailingAddress?: string;
+  senderContact?: string;
+  /**
+   * "join" (default): someone asked to join. "reconfirmation": an existing
+   * member is asked to confirm they want to stay subscribed.
+   */
+  requestKind?: "join" | "reconfirmation";
+  /** For a re-confirmation: the member's personal unsubscribe link. */
+  unsubscribeUrl?: string;
+}
+
+/** A non-empty string prop, or undefined. */
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined;
+}
+
+/** The mailing address prop split into its non-empty lines. */
+function addressLines(value: unknown): string[] {
+  const address = nonEmpty(value);
+  if (address === undefined) return [];
+  return address
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 }
 
 // Neutral palette values. Email clients don't resolve CSS custom properties,
@@ -86,7 +121,21 @@ export default function MailingListConfirmationEmail(
       ? props.mailingListDescription
       : undefined;
 
-  const previewText = `Confirm your subscription to ${props.mailingListName}.`;
+  const senderBusinessName: string =
+    nonEmpty(props.senderBusinessName) ?? senderOrganization;
+  const senderAddressLines: string[] = addressLines(props.senderMailingAddress);
+  const senderContact: string = nonEmpty(props.senderContact) ?? supportEmail;
+  const senderContactHref: string | undefined = senderContact.includes("@")
+    ? `mailto:${senderContact}`
+    : /^https?:\/\//i.test(senderContact)
+      ? senderContact
+      : undefined;
+  const isReconfirmation: boolean = props.requestKind === "reconfirmation";
+  const unsubscribeUrl: string | undefined = nonEmpty(props.unsubscribeUrl);
+
+  const previewText = isReconfirmation
+    ? `Please confirm you'd like to keep receiving ${props.mailingListName}.`
+    : `Confirm your subscription to ${props.mailingListName}.`;
 
   const metaRows: Array<[string, string]> = [
     ["Mailing list", props.mailingListName],
@@ -139,7 +188,8 @@ export default function MailingListConfirmationEmail(
                 textTransform: "uppercase",
               }}
             >
-              {productName} · Confirm subscription
+              {productName} ·{" "}
+              {isReconfirmation ? "Confirm you'd like to stay" : "Confirm subscription"}
             </Text>
             <Heading
               as="h1"
@@ -151,7 +201,9 @@ export default function MailingListConfirmationEmail(
                 margin: "8px 0 0 0",
               }}
             >
-              One last step to join {props.mailingListName}.
+              {isReconfirmation
+                ? `Do you still want to receive ${props.mailingListName}?`
+                : `One last step to join ${props.mailingListName}.`}
             </Heading>
           </Section>
 
@@ -174,15 +226,31 @@ export default function MailingListConfirmationEmail(
                 margin: 0,
               }}
             >
-              Someone — hopefully you — asked to subscribe{" "}
-              {subscriberEmail ? (
-                <strong>{subscriberEmail}</strong>
+              {isReconfirmation ? (
+                <>
+                  {subscriberEmail ? (
+                    <strong>{subscriberEmail}</strong>
+                  ) : (
+                    "This address"
+                  )}{" "}
+                  is on the <strong>{props.mailingListName}</strong> mailing
+                  list from {senderBusinessName}. We're asking our members to
+                  confirm that they want to keep receiving it. Confirm below
+                  to stay subscribed.
+                </>
               ) : (
-                "this address"
-              )}{" "}
-              to <strong>{props.mailingListName}</strong> from{" "}
-              {senderOrganization}. Confirm below to start receiving messages.
-              We won't send you anything until you do.
+                <>
+                  Someone — hopefully you — asked to subscribe{" "}
+                  {subscriberEmail ? (
+                    <strong>{subscriberEmail}</strong>
+                  ) : (
+                    "this address"
+                  )}{" "}
+                  to <strong>{props.mailingListName}</strong> from{" "}
+                  {senderBusinessName}. Confirm below to start receiving
+                  messages. We won't send you anything until you do.
+                </>
+              )}
             </Text>
           </Section>
 
@@ -222,6 +290,24 @@ export default function MailingListConfirmationEmail(
               </div>
             </Section>
           ) : null}
+
+          <Section style={{ padding: "16px 32px 0 32px" }}>
+            <Text
+              style={{
+                color: FOREGROUND,
+                fontSize: "14px",
+                lineHeight: "1.6",
+                margin: 0,
+              }}
+            >
+              By confirming, you agree to receive emails from{" "}
+              {senderBusinessName} sent to the {props.mailingListName} mailing
+              list
+              {mailingListDescription ? " (described above)" : ""}. You can
+              withdraw your consent and unsubscribe at any time: every email
+              to this list has an unsubscribe link.
+            </Text>
+          </Section>
 
           <Section style={{ padding: "16px 32px 8px 32px" }}>
             <table
@@ -312,15 +398,38 @@ export default function MailingListConfirmationEmail(
                 margin: 0,
               }}
             >
-              Didn't request this? You can safely ignore this email — your
-              address will not be added unless you confirm. Questions? Reach us
-              at{" "}
-              <a
-                href={`mailto:${supportEmail}`}
-                style={{ color: BRAND_BLUE_DARK, textDecoration: "none" }}
-              >
-                {supportEmail}
-              </a>
+              {isReconfirmation ? (
+                <>
+                  Don't want these emails any more?{" "}
+                  {unsubscribeUrl ? (
+                    <a
+                      href={unsubscribeUrl}
+                      style={{ color: BRAND_BLUE_DARK, textDecoration: "none" }}
+                    >
+                      Unsubscribe
+                    </a>
+                  ) : (
+                    "Use the unsubscribe link in any email from this list"
+                  )}
+                  .
+                </>
+              ) : (
+                <>
+                  Didn't request this? You can safely ignore this email — your
+                  address will not be added unless you confirm.
+                </>
+              )}{" "}
+              Questions? Reach us at{" "}
+              {senderContactHref ? (
+                <a
+                  href={senderContactHref}
+                  style={{ color: BRAND_BLUE_DARK, textDecoration: "none" }}
+                >
+                  {senderContact}
+                </a>
+              ) : (
+                senderContact
+              )}
               .
             </Text>
           </Section>
@@ -336,9 +445,31 @@ export default function MailingListConfirmationEmail(
               textAlign: "center",
             }}
           >
+            This request is from{" "}
+            <strong>{senderBusinessName}</strong>
+            {senderAddressLines.map((line, index) => (
+              <span key={index}>
+                <br />
+                {line}
+              </span>
+            ))}
+            <br />
+            {senderContact}
+          </Text>
+          <Text
+            style={{
+              color: MUTED_FOREGROUND,
+              fontSize: "12px",
+              lineHeight: "1.5",
+              margin: "8px 0 0 0",
+              textAlign: "center",
+            }}
+          >
             © {new Date().getFullYear()} {productName}. You are receiving this
-            email because someone requested to subscribe this address to a
-            mailing list.
+            email because{" "}
+            {isReconfirmation
+              ? "this address is subscribed to the mailing list named above."
+              : "someone requested to subscribe this address to a mailing list."}
           </Text>
         </Container>
       </Body>
@@ -354,4 +485,7 @@ MailingListConfirmationEmail.PreviewProps = {
     "Monthly product updates, feature releases, and ecosystem highlights from the team.",
   subscriberEmail: "jane@acme.co",
   expiresAt: "May 4, 2026 17:00 UTC",
+  senderBusinessName: "Example Co.",
+  senderMailingAddress: "1 Example Road\nExample City, NS  A0A 0A0\nCanada",
+  senderContact: "hello@example.com",
 } satisfies MailingListConfirmationEmailProps;

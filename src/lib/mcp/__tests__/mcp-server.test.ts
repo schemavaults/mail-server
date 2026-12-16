@@ -64,7 +64,8 @@ const LISTS = [
 ];
 const SUBSCRIBERS = [
   { mailing_list_id: NEWSLETTER, email: "alice@example.com", subscribe_time: 1000 },
-  { mailing_list_id: NEWSLETTER, email: "bob@example.com", subscribe_time: 2000 },
+  // Bob confirmed by double opt-in, so he has a consent record.
+  { mailing_list_id: NEWSLETTER, email: "bob@example.com", subscribe_time: 2000, consent_confirmed_at: 2500 },
   { mailing_list_id: NEWSLETTER, email: "carol@example.com", subscribe_time: 3000 },
   { mailing_list_id: BETA, email: "Alice@Example.com", subscribe_time: 1500 },
 ];
@@ -621,12 +622,14 @@ describe.each(ERAS)("/mcp tools, $era client", ({ negotiated, options }) => {
           status: "active",
           subscribed_at: "1970-01-01T00:00:02.000Z",
           unsubscribed_at: null,
+          consent_confirmed_at: "1970-01-01T00:00:02.500Z",
         },
         {
           email: "alice@example.com",
           status: "active",
           subscribed_at: "1970-01-01T00:00:01.000Z",
           unsubscribed_at: null,
+          consent_confirmed_at: null,
         },
       ],
     });
@@ -654,6 +657,7 @@ describe.each(ERAS)("/mcp tools, $era client", ({ negotiated, options }) => {
         status: "unsubscribed",
         subscribed_at: "1970-01-01T00:00:03.000Z",
         unsubscribed_at: "1970-01-01T00:00:04.000Z",
+        consent_confirmed_at: null,
       },
     ]);
   });

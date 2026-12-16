@@ -14,6 +14,7 @@ import type { MailingListsTable } from "./mailing-lists-table";
 import type { PendingSubscriptionsTable } from "./pending-subscriptions-table";
 import type { TestEmailAttachmentsTable } from "./test-email-attachments-table";
 import type { TestEmailsTable } from "./test-emails-table";
+import type { MailingListUnsubscribeTokensTable } from "./unsubscribe-tokens-table";
 
 export type MailDatabase = {
   mailing_lists: MailingListsTable;
@@ -32,4 +33,5 @@ export type MailDatabase = {
   mail_transport_settings: MailTransportSettingsTable;
   email_send_log: EmailSendLogTable;
   deployment_settings: DeploymentSettingsTable;
+  mailing_list_unsubscribe_tokens: MailingListUnsubscribeTokensTable;
 };

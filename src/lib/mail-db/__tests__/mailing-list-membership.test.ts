@@ -150,3 +150,33 @@ describe("listSubscriberStatuses", () => {
     );
   });
 });
+
+describe("consent records in membership", () => {
+  test("pass each subscriber's confirmation time through to members and statuses", () => {
+    const membership = resolveMailingListMembership(
+      [
+        { email: "confirmed@example.com", subscribe_time: 2, consent_confirmed_at: 3 },
+        { email: "legacy@example.com", subscribe_time: 1, consent_confirmed_at: null },
+        { email: "left@example.com", subscribe_time: 0, consent_confirmed_at: 1 },
+      ],
+      [{ email: "LEFT@example.com", unsubscribe_time: 5 }],
+    );
+    expect(membership.members).toEqual([
+      { email: "confirmed@example.com", subscribe_time: 2, consent_confirmed_at: 3 },
+      { email: "legacy@example.com", subscribe_time: 1, consent_confirmed_at: null },
+    ]);
+    expect(listSubscriberStatuses(membership)).toContainEqual({
+      email: "left@example.com",
+      status: "unsubscribed",
+      subscribe_time: 0,
+      unsubscribe_time: 5,
+      consent_confirmed_at: 1,
+    });
+  });
+
+  test("leave rows without consent fields unchanged", () => {
+    expect(
+      resolveMailingListMembership([{ email: "a@example.com", subscribe_time: 1 }], []).members,
+    ).toEqual([{ email: "a@example.com", subscribe_time: 1 }]);
+  });
+});

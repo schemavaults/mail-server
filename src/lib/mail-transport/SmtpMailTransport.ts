@@ -58,6 +58,8 @@ export class SmtpMailTransport implements IMailTransport {
       replyTo: options.replyTo,
       html: options.html,
       text: options.text,
+      headers:
+        options.headers !== undefined ? { ...options.headers } : undefined,
       attachments: options.attachments?.map((attachment) => ({
         filename: attachment.filename,
         content: attachment.content,

@@ -154,3 +154,23 @@ describe("SmtpMailTransport attachments", () => {
     expect(message).not.toMatch(/content-disposition/i);
   });
 });
+
+describe("SmtpMailTransport headers", () => {
+  it("writes custom headers such as List-Unsubscribe into the message", async () => {
+    const message = await composeMessage({
+      ...baseOptions,
+      headers: {
+        "List-Unsubscribe":
+          "<https://mail.example.com/api/mailing-lists/unsubscribe/one-click?token=abc>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    });
+
+    expect(message).toMatch(
+      /^list-unsubscribe: <https:\/\/mail\.example\.com\/api\/mailing-lists\/unsubscribe\/one-click\?token=abc>$/im,
+    );
+    expect(message).toMatch(
+      /^list-unsubscribe-post: List-Unsubscribe=One-Click$/im,
+    );
+  });
+});

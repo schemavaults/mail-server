@@ -122,6 +122,10 @@ const allowlist = await import(
 const openApiJson = await import("@/app/api/openapi.json/route");
 const emailSendStats = await import("@/app/api/admin/email-send-stats/route");
 const deploymentSettings = await import("@/app/api/admin/settings/route");
+const oneClickUnsubscribe = await import(
+  "@/app/api/mailing-lists/unsubscribe/one-click/route"
+);
+const reconfirm = await import("@/app/api/mailing-lists/reconfirm/route");
 const adminBranding = await import(
   "@/app/api/admin/branding/[asset_kind]/route"
 );
@@ -381,6 +385,64 @@ describe("deployment settings", () => {
     const { status, body } = await patch({});
     expect(status).toBe(400);
     expect(body.error).toBe("nothing_to_update");
+  });
+
+  it("refuse a sender identification setting that is too long", async () => {
+    const { status, body } = await patch({
+      sender_mailing_address: "x".repeat(501),
+    });
+    expect(status).toBe(400);
+    expect(body.error).toBe("validation_error");
+  });
+});
+
+describe("one-click unsubscribe links", () => {
+  it("refuse a malformed token before any lookup, with no credentials needed", async () => {
+    for (const token of ["", "short", "a".repeat(44), `${"a".repeat(42)}=`]) {
+      const res = await oneClickUnsubscribe.POST(
+        request(
+          `/api/mailing-lists/unsubscribe/one-click?token=${encodeURIComponent(token)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "List-Unsubscribe=One-Click",
+          },
+        ),
+      );
+      expect(res.status, token).toBe(400);
+    }
+  });
+});
+
+describe("member re-confirmation", () => {
+  const LIST_ID = "6f9d2a1e-3b4c-4d5e-8f60-718293a4b5c6";
+
+  async function post(body: unknown, token: string | null = ADMIN_TOKEN) {
+    const res = await reconfirm.POST(
+      request("/api/mailing-lists/reconfirm", {
+        method: "POST",
+        ...(token === null ? {} : { token }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: res.status, body: await json(res) };
+  }
+
+  it("is admin-only", async () => {
+    expect((await post({ mailing_list_id: LIST_ID }, USER_TOKEN)).status).toBe(403);
+    expect((await post({ mailing_list_id: LIST_ID }, null)).status).toBe(401);
+  });
+
+  it("refuses API keys", async () => {
+    const { status } = await post({ mailing_list_id: LIST_ID }, VALID_API_KEY);
+    expect(status).toBe(401);
+  });
+
+  it("validates the body", async () => {
+    const { status, body } = await post({ mailing_list_id: "not-a-uuid" });
+    expect(status).toBe(400);
+    expect(body.error).toBe("validation_error");
   });
 });
 
