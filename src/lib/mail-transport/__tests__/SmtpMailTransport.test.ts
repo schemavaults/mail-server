@@ -166,10 +166,14 @@ describe("SmtpMailTransport headers", () => {
       },
     });
 
-    expect(message).toMatch(
+    // Nodemailer folds long header lines onto an indented continuation
+    // line (RFC 5322 folding), so unfold the headers before matching.
+    const unfolded = message.replace(/\r?\n[ \t]+/g, " ");
+
+    expect(unfolded).toMatch(
       /^list-unsubscribe: <https:\/\/mail\.example\.com\/api\/mailing-lists\/unsubscribe\/one-click\?token=abc>$/im,
     );
-    expect(message).toMatch(
+    expect(unfolded).toMatch(
       /^list-unsubscribe-post: List-Unsubscribe=One-Click$/im,
     );
   });
