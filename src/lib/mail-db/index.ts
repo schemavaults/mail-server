@@ -7,6 +7,12 @@ export { TestEmailsRegistry } from "./TestEmailsRegistry";
 export { MailTransportSettingsRegistry } from "./MailTransportSettingsRegistry";
 export { EmailSendLogRegistry } from "./EmailSendLogRegistry";
 export { DeploymentSettingsRegistry } from "./DeploymentSettingsRegistry";
+export { UnsubscribeTokensRegistry } from "./UnsubscribeTokensRegistry";
+export type {
+  NewUnsubscribeToken,
+  UnsubscribeByTokenResult,
+  UnsubscribeTokenTarget,
+} from "./UnsubscribeTokensRegistry";
 export type { TestEmail, TestEmailSummary } from "./test-emails-table";
 export type {
   TestEmailAttachment,

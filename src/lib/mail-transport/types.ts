@@ -30,6 +30,12 @@ export interface IMailTransportSendOptions {
   html?: string;
   text?: string;
   attachments?: readonly IMailTransportAttachment[];
+  /**
+   * Extra message headers, e.g. a mailing-list email's `List-Unsubscribe`
+   * and `List-Unsubscribe-Post` (RFC 2369 / RFC 8058). Resend and SMTP
+   * deliver them; the test-database transport does not record them.
+   */
+  headers?: Readonly<Record<string, string>>;
 }
 
 export interface IMailTransportSendResult {

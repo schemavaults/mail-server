@@ -4,6 +4,11 @@
 export {
   MAX_RECIPIENTS_PER_SEND,
   prepareSend,
+  type PreparedMailingListSend,
   type PreparedSend,
 } from "./prepare-send";
-export { dispatchPreparedSend } from "./dispatch-prepared-send";
+export {
+  dispatchPreparedSend,
+  type DispatchResult,
+  type MailingListSendResult,
+} from "./dispatch-prepared-send";

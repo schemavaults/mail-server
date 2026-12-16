@@ -5,6 +5,10 @@ import type {
   MailingListSubscriberStatus,
 } from "./mailing-list-membership";
 import type { PendingSubscription } from "./pending-subscriptions-table";
+import type {
+  ConsentPurposeSnapshot,
+  SubscriberConsentRecord,
+} from "@/lib/mailing-list-compliance/consent";
 
 /** One mailing list an address subscribed to, and whether it is still in it. */
 export interface SubscriberMembership extends MailingListSubscriberStatus {
@@ -16,6 +20,15 @@ export interface CreatePendingSubscriptionInput {
   email: string;
   token_hash: string;
   ttl_ms: number;
+  /** What the emailed request shows (stored for the consent record). */
+  snapshot?: ConsentPurposeSnapshot | null;
+}
+
+/** An unconfirmed, unexpired confirmation request. */
+export interface OutstandingConfirmationRequestRow {
+  email: string;
+  expires_at: number;
+  confirmed_at: null;
 }
 
 export interface CreatePendingSubscriptionResult {
@@ -69,4 +82,20 @@ export interface IMailingListRegistry {
     pending_subscription_id: string,
     now: number,
   ) => Promise<void>;
+  expirePendingSubscription: (
+    pending_subscription_id: string,
+    now: number,
+  ) => Promise<void>;
+  recordSubscriberConsent: (
+    mailingListId: MailingListDefinition["mailing_list_id"],
+    email: string,
+    record: SubscriberConsentRecord,
+  ) => Promise<boolean>;
+  listOutstandingConfirmationRequests: (
+    mailingListId: MailingListDefinition["mailing_list_id"],
+    now: number,
+  ) => Promise<readonly OutstandingConfirmationRequestRow[]>;
+  findMailingList: (
+    mailingListId: MailingListDefinition["mailing_list_id"],
+  ) => Promise<MailingListDefinition | null>;
 }

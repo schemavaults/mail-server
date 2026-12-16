@@ -14,10 +14,17 @@ import {
 } from "@/lib/mail-transport";
 import { ServerlessDatabase } from "@/lib/ServerlessDatabase";
 import {
+  DeploymentSettingsRegistry,
   MailingListRegistry,
   MailKeysRegistry,
   MailTransportSettingsRegistry,
 } from "@/lib/mail-db";
+import {
+  describeMissingSenderIdentification,
+  evaluateMailingListSendCompliance,
+  type SenderIdentificationSettings,
+  type SenderIdentificationSettingName,
+} from "@/lib/mailing-list-compliance/sender-identification";
 import type { SendEmailRequestBody } from "@/app/api/send/send-email-request-body-schema";
 import { enforceApiKeyScopes } from "./enforce-api-key-scopes";
 
@@ -27,6 +34,20 @@ const uuidSchema = z.string().uuid();
 // the limit the Resend API enforces per call; SMTP sends keep the same cap so
 // mailing-list behavior is identical regardless of the configured transport.
 export const MAX_RECIPIENTS_PER_SEND = 50;
+
+/** The mailing list a send goes to, and who it says the email is from. */
+export interface PreparedMailingListSend {
+  mailing_list_id: string;
+  name: string;
+  public: boolean;
+  /** The deployment's sender identification, for every member's footer. */
+  senderIdentification: SenderIdentificationSettings;
+  /**
+   * Sender identification settings that are not set. Non-empty only for
+   * dry runs and private lists: a real send to a public list is refused.
+   */
+  missingSenderIdentification: SenderIdentificationSettingName[];
+}
 
 /** A send request that passed every check, ready for `dispatchPreparedSend()`. */
 export interface PreparedSend {
@@ -41,6 +62,12 @@ export interface PreparedSend {
   to: string | string[];
   /** The mailing list the request's `to` named, if it named one. */
   mailingListId: string | null;
+  /**
+   * Set when `to` named a mailing list: the send then goes out as one email
+   * per member (`to` lists them), each with the list footer and its own
+   * unsubscribe link.
+   */
+  mailingList: PreparedMailingListSend | null;
 }
 
 /**
@@ -49,7 +76,11 @@ export interface PreparedSend {
  * the transport (an explicit one must be known and configured), the
  * test-database transport's admin kill switch, an API key's scopes (see
  * `enforceApiKeyScopes()`; administrators, `apiKeyId` null, bypass them) and
- * a mailing list's members when `to` is its UUID.
+ * a mailing list's members when `to` is its UUID. A mailing-list send
+ * takes no cc/bcc (each member gets their own email, so a cc would get one
+ * copy per member), and a real send to a PUBLIC list is refused while the
+ * sender identification settings are incomplete (CASL; see
+ * `evaluateMailingListSendCompliance()`).
  */
 export async function prepareSend(
   body: SendEmailRequestBody,
@@ -64,6 +95,16 @@ export async function prepareSend(
 
   const toIsUuid: boolean =
     typeof to === "string" && uuidSchema.safeParse(to).success;
+
+  // Each member of a list gets an email of their own, addressed to them
+  // only, so no member sees another's address. A cc/bcc would receive one
+  // copy per member, so mailing-list sends refuse them.
+  if (toIsUuid && (hasAddresses(body.cc) || hasAddresses(body.bcc))) {
+    throw badRequest(
+      "A send to a mailing list goes out as one email per member and cannot have cc or bcc recipients. Send to the cc/bcc addresses separately.",
+      "cc_bcc_not_allowed_for_mailing_list",
+    );
+  }
 
   // ---- Transport resolution ----
   // An explicitly requested transport must be a known id AND configured on
@@ -134,6 +175,7 @@ export async function prepareSend(
   // work this request needs (scope lookup + mailing-list expansion).
   // If neither path runs we skip opening the handle entirely.
   let mailingListId: string | null = null;
+  let mailingList: PreparedMailingListSend | null = null;
   const needsDb: boolean = apiKeyId !== null || toIsUuid;
   if (needsDb) {
     try {
@@ -174,8 +216,44 @@ export async function prepareSend(
           );
         }
 
+        const list = await mailRegistry.findMailingList(listId);
+        if (list === null) {
+          throw badRequest(
+            "Mailing list has no active subscribers.",
+            "empty_mailing_list",
+          );
+        }
+
+        // ---- Sender identification (CASL) ----
+        const settings = await new DeploymentSettingsRegistry(
+          dbh,
+        ).getSettings();
+        const senderIdentification: SenderIdentificationSettings = {
+          sender_business_name: settings.sender_business_name,
+          sender_mailing_address: settings.sender_mailing_address,
+          sender_contact: settings.sender_contact,
+        };
+        const compliance = evaluateMailingListSendCompliance({
+          listIsPublic: list.public,
+          dryRun,
+          settings: senderIdentification,
+        });
+        if (compliance.refused) {
+          throw badRequest(
+            describeMissingSenderIdentification(compliance.missing),
+            "sender_identification_missing",
+          );
+        }
+
         to = recipients;
         mailingListId = listId;
+        mailingList = {
+          mailing_list_id: listId,
+          name: list.name,
+          public: list.public,
+          senderIdentification,
+          missingSenderIdentification: compliance.missing,
+        };
       }
     } catch (e: unknown) {
       if (isOperationError(e)) throw e;
@@ -189,5 +267,19 @@ export async function prepareSend(
     }
   }
 
-  return { body, apiKeyId, dryRun, transportId, from, to, mailingListId };
+  return {
+    body,
+    apiKeyId,
+    dryRun,
+    transportId,
+    from,
+    to,
+    mailingListId,
+    mailingList,
+  };
+}
+
+function hasAddresses(value: string | string[] | null | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  return Array.isArray(value) ? value.length > 0 : value.length > 0;
 }

@@ -18,7 +18,7 @@
     },
     {
       "scope": "mail:mailing-lists.write",
-      "description": "Create mailing lists",
+      "description": "Create mailing lists and ask their members to confirm their subscription",
       "allow_dynamic_clients": false
     },
     {

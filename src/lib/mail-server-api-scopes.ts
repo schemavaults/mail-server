@@ -40,7 +40,8 @@ export const mailServerApiScopes = defineScopes({
   },
   mailingListsWrite: {
     scope: "mail:mailing-lists.write",
-    description: "Create mailing lists",
+    description:
+      "Create mailing lists and ask their members to confirm their subscription",
   },
   subscribersRead: {
     scope: "mail:subscribers.read",

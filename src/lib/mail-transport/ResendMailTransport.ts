@@ -37,6 +37,10 @@ export class ResendMailTransport implements IMailTransport {
       replyTo: options.replyTo,
       html: options.html,
       text: options.text,
+      headers:
+        options.headers !== undefined && Object.keys(options.headers).length > 0
+          ? { ...options.headers }
+          : undefined,
       // Resend's API takes attachment content as a base64 string, which is
       // exactly the wire shape we hold, so the bytes are never decoded here.
       // An omitted contentType is derived by Resend from the filename, and a

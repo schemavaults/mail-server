@@ -28,12 +28,22 @@ import type {
   CreatePendingSubscriptionInput,
   CreatePendingSubscriptionResult,
   IMailingListRegistry,
+  OutstandingConfirmationRequestRow,
   SubscriberMembership,
 } from "./IMailingListRegistry";
+import type { SubscriberConsentRecord } from "@/lib/mailing-list-compliance/consent";
 
 /** A BIGINT millisecond column, which the driver may return as a string. */
 function toMillis(value: number | string): number {
   return typeof value === "number" ? value : Number.parseInt(value);
+}
+
+/** A nullable BIGINT millisecond column (absent before its migration ran). */
+function toNullableMillis(
+  value: number | string | null | undefined,
+): number | null | undefined {
+  if (value === undefined || value === null) return value;
+  return toMillis(value);
 }
 
 /** Groups rows by mailing list ID. */
@@ -137,13 +147,25 @@ export class MailingListRegistry implements IMailingListRegistry {
   private parseMailingListSubscriberDefinition(
     mailing_list_subscriber_row: MailingListSubscriber,
   ): MailingListSubscriber {
-    return {
+    const row = mailing_list_subscriber_row as MailingListSubscriber & {
+      consent_requested_at?: number | string | null;
+      consent_confirmed_at?: number | string | null;
+    };
+    const parsed: MailingListSubscriber = {
       ...mailing_list_subscriber_row,
       subscribe_time:
         typeof mailing_list_subscriber_row["subscribe_time"] === "number"
           ? mailing_list_subscriber_row["subscribe_time"]
           : Number.parseInt(mailing_list_subscriber_row["subscribe_time"]),
     };
+    // The consent record's BIGINT columns (migration 00017).
+    if (row.consent_requested_at !== undefined) {
+      parsed.consent_requested_at = toNullableMillis(row.consent_requested_at);
+    }
+    if (row.consent_confirmed_at !== undefined) {
+      parsed.consent_confirmed_at = toNullableMillis(row.consent_confirmed_at);
+    }
+    return parsed;
   }
 
   private isValidMailingListUnsubscribeRecordDefinition(
@@ -167,6 +189,14 @@ export class MailingListRegistry implements IMailingListRegistry {
       mailing_list_id,
       email,
       subscribe_time: Date.now(),
+      // Added without a confirmed request: no consent record.
+      consent_requested_at: null,
+      consent_confirmed_at: null,
+      consent_method: null,
+      consent_request_source: null,
+      consent_list_name: null,
+      consent_list_description: null,
+      consent_sender_identification: null,
     };
 
     if (!this.isValidMailingListSubscriberDefinition(newSubscriberDefinition)) {
@@ -362,6 +392,12 @@ export class MailingListRegistry implements IMailingListRegistry {
         created_at: now,
         expires_at,
         confirmed_at: null,
+        consent_request_source: input.snapshot?.consent_request_source ?? null,
+        consent_list_name: input.snapshot?.consent_list_name ?? null,
+        consent_list_description:
+          input.snapshot?.consent_list_description ?? null,
+        consent_sender_identification:
+          input.snapshot?.consent_sender_identification ?? null,
       })
       .execute();
 
@@ -381,6 +417,12 @@ export class MailingListRegistry implements IMailingListRegistry {
     }
     const normalized = {
       ...result,
+      // Requests made before migration 00017 have no snapshot.
+      consent_request_source: result.consent_request_source ?? null,
+      consent_list_name: result.consent_list_name ?? null,
+      consent_list_description: result.consent_list_description ?? null,
+      consent_sender_identification:
+        result.consent_sender_identification ?? null,
       created_at:
         typeof result.created_at === "number"
           ? result.created_at
@@ -412,6 +454,78 @@ export class MailingListRegistry implements IMailingListRegistry {
       .set({ confirmed_at: now })
       .where("pending_subscription_id", "=", pending_subscription_id)
       .execute();
+  }
+
+  /**
+   * Ends an unconfirmed request now (its link stops working), e.g. when its
+   * email could not be sent, so a later re-confirmation run asks again.
+   */
+  public async expirePendingSubscription(
+    pending_subscription_id: string,
+    now: number,
+  ): Promise<void> {
+    await this.db
+      .updateTable("pending_subscriptions")
+      .set({ expires_at: now })
+      .where("pending_subscription_id", "=", pending_subscription_id)
+      .where("confirmed_at", "is", null)
+      .execute();
+  }
+
+  /**
+   * Writes the consent record onto the address's SUBSCRIBERS row for the
+   * list (matched case-insensitively), replacing any earlier record: the
+   * newest confirmation wins. Returns whether a row was updated.
+   */
+  public async recordSubscriberConsent(
+    mailing_list_id: MailingListDefinition["mailing_list_id"],
+    email: string,
+    record: SubscriberConsentRecord,
+  ): Promise<boolean> {
+    const result = await this.db
+      .updateTable("subscribers")
+      .set(record)
+      .where("mailing_list_id", "=", mailing_list_id)
+      .where((eb) => eb(eb.fn("lower", ["email"]), "=", email.toLowerCase()))
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  }
+
+  public async listOutstandingConfirmationRequests(
+    mailing_list_id: MailingListDefinition["mailing_list_id"],
+    now: number,
+  ): Promise<readonly OutstandingConfirmationRequestRow[]> {
+    const rows = await this.db
+      .selectFrom("pending_subscriptions")
+      .select(["email", "expires_at", "confirmed_at"])
+      .where("mailing_list_id", "=", mailing_list_id)
+      .where("confirmed_at", "is", null)
+      .where("expires_at", ">", now)
+      .execute();
+    return rows.map((row) => ({
+      email: row.email,
+      expires_at: toMillis(row.expires_at as number | string),
+      confirmed_at: null,
+    }));
+  }
+
+  /** The list, or null when no list has the ID. */
+  public async findMailingList(
+    mailing_list_id: MailingListDefinition["mailing_list_id"],
+  ): Promise<MailingListDefinition | null> {
+    const result = await this.db
+      .selectFrom("mailing_lists")
+      .selectAll()
+      .where("mailing_list_id", "=", mailing_list_id)
+      .executeTakeFirst();
+    if (result === undefined) return null;
+    const parsed = await mailingListDefinition.safeParseAsync(
+      this.parseMailingListDefiniton(result) satisfies MailingListDefinition,
+    );
+    if (!parsed.success) {
+      throw parsed.error;
+    }
+    return parsed.data;
   }
 
   public async getMailingList(

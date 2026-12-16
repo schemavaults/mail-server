@@ -10,8 +10,10 @@ import {
 import { useState, type ReactElement } from "react";
 import { Nav } from "@/components/Nav";
 import { useTimestampFormatters } from "@/contexts/DeploymentTimeZoneContext";
+import ReconfirmationCard from "./reconfirmation-card";
 
 export interface SubscribersClientViewProps {
+  mailing_list_id: string;
   mailing_list_name: string;
   /** Every subscriber of the list with its status, most recently subscribed first. */
   subscribers: readonly MailingListSubscriberStatus[];
@@ -28,6 +30,7 @@ const EMPTY_FILTER_MESSAGES: Record<SubscriberFilter, string> = {
 };
 
 export default function SubscribersClientView({
+  mailing_list_id,
   mailing_list_name,
   subscribers,
   loadError,
@@ -38,6 +41,10 @@ export default function SubscribersClientView({
     (subscriber) => subscriber.status === "active",
   ).length;
   const unsubscribedCount = subscribers.length - activeCount;
+  const withoutConsentCount = subscribers.filter(
+    (subscriber) =>
+      subscriber.status === "active" && subscriber.consent_confirmed_at == null,
+  ).length;
   const counts: Record<SubscriberFilter, number> = {
     all: subscribers.length,
     active: activeCount,
@@ -82,6 +89,13 @@ export default function SubscribersClientView({
                   Unsubscribed addresses stay listed here, but are skipped.
                 </p>
               </div>
+
+              {withoutConsentCount > 0 ? (
+                <ReconfirmationCard
+                  mailing_list_id={mailing_list_id}
+                  withoutConsentCount={withoutConsentCount}
+                />
+              ) : null}
 
               <SegmentedControl
                 aria-label="Show subscribers"
@@ -159,9 +173,23 @@ function SubscriberRow({
         >
           {subscriber.email}
         </p>
+        {!unsubscribed && subscriber.consent_confirmed_at == null ? (
+          <Badge
+            variant="outline"
+            className="text-amber-600 dark:text-amber-400"
+          >
+            No consent record
+          </Badge>
+        ) : null}
       </div>
       <p className="text-xs text-muted-foreground md:text-right">
         Subscribed {formatDate(subscriber.subscribe_time)}
+        {subscriber.consent_confirmed_at != null ? (
+          <>
+            {" · "}
+            Confirmed {formatDate(subscriber.consent_confirmed_at)}
+          </>
+        ) : null}
         {subscriber.unsubscribe_time !== null ? (
           <>
             {" · "}

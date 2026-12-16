@@ -16,6 +16,8 @@ import {
 import { joinMailingList } from "@/app/api/mailing-lists/join/operations";
 import { confirmSubscription } from "@/app/api/mailing-lists/confirm/operations";
 import { unsubscribeFromMailingList } from "@/app/api/mailing-lists/unsubscribe/operations";
+import { unsubscribeWithToken } from "@/app/api/mailing-lists/unsubscribe/one-click/operations";
+import { reconfirmMailingListMembers } from "@/app/api/mailing-lists/reconfirm/operations";
 import { listSubscribers } from "@/app/api/mailing-lists/subscribers/operations";
 import { listEmailTemplates } from "@/app/api/templates/operations";
 import { listTestEmails } from "@/app/api/test-emails/operations";
@@ -76,7 +78,9 @@ export const MAIL_SERVER_OPERATIONS: readonly AnyOperationDefinition[] = [
   joinMailingList,
   confirmSubscription,
   unsubscribeFromMailingList,
+  unsubscribeWithToken,
   listSubscribers,
+  reconfirmMailingListMembers,
   listEmailTemplates,
   listTestEmails,
   getTestEmail,

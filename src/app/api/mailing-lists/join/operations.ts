@@ -7,10 +7,11 @@ import { errorResponses, messageResponse } from "@/lib/api/responses";
 import { OPENAPI_TAGS } from "@/lib/api/tags";
 import { joinMailingListRequestBodySchema } from "./join-mailing-list-request-body-schema";
 import { ServerlessDatabase } from "@/lib/ServerlessDatabase";
-import { MailingListRegistry } from "@/lib/mail-db";
-import { generateConfirmationToken } from "@/lib/mailing-list-confirmation-tokens/generateConfirmationToken";
-import { sendEmailFromTemplate } from "@/lib/send-email-from-template";
-import { getMailServerBaseUrl } from "@/lib/mail-server-base-url";
+import { DeploymentSettingsRegistry, MailingListRegistry } from "@/lib/mail-db";
+import {
+  createConfirmationRequest,
+  sendConfirmationRequestEmail,
+} from "@/lib/mailing-list-confirmation-tokens/confirmationRequests";
 
 const CONFIRMATION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -27,7 +28,7 @@ export const joinMailingList = defineOperation({
   tags: [OPENAPI_TAGS.mailingLists],
   summary: "Start a mailing list subscription (double opt-in)",
   description:
-    "Sends a confirmation email to the address; the subscription only becomes active once the emailed link is confirmed via POST /api/mailing-lists/confirm. The response does not reveal whether the address was already subscribed. Subject to the CORS origin allowlist for cross-origin browser calls.",
+    "Sends a confirmation email to the address; the subscription only becomes active once the emailed link is confirmed via POST /api/mailing-lists/confirm. The email is the request for consent: it names the sender (the sender identification set at /admin/settings), states the purpose (the list's name and description) and says consent can be withdrawn at any time; what it showed is stored and becomes the subscriber's consent record on confirmation. The response does not reveal whether the address was already subscribed. Subject to the CORS origin allowlist for cross-origin browser calls.",
   auth: publicAccess(),
   request: {
     body: {
@@ -61,31 +62,21 @@ export const joinMailingList = defineOperation({
         });
       }
 
-      const { plaintext, hash } = await generateConfirmationToken();
-      const { expires_at } = await mailRegistry.createPendingSubscription({
-        mailing_list_id,
+      const settings = await new DeploymentSettingsRegistry(dbh).getSettings();
+      const request = await createConfirmationRequest(mailRegistry, {
+        mailingList: list,
         email,
-        token_hash: hash,
+        source: "join",
+        sender: {
+          sender_business_name: settings.sender_business_name,
+          sender_mailing_address: settings.sender_mailing_address,
+          sender_contact: settings.sender_contact,
+        },
         ttl_ms: CONFIRMATION_TTL_MS,
       });
 
-      const confirmationUrl = `${getMailServerBaseUrl()}/mailing-lists/confirm?token=${plaintext}&email=${encodeURIComponent(email)}`;
-
       try {
-        await sendEmailFromTemplate({
-          subject: `Confirm your subscription to ${list.name}`,
-          to: email,
-          message: {
-            template_id: "mailing-list-confirmation",
-            template_props: {
-              mailingListName: list.name,
-              mailingListDescription: list.description,
-              confirmationUrl,
-              subscriberEmail: email,
-              expiresAt: new Date(expires_at).toUTCString(),
-            },
-          },
-        });
+        await sendConfirmationRequestEmail(request);
       } catch (sendErr: unknown) {
         // Don't leak send failures back to anonymous callers — that would
         // tell an attacker which addresses got a pending row created.

@@ -39,7 +39,7 @@ export const sendEmailRequestBodySchema = withOpenApi(
     ),
     to: withOpenApi(shape.to, {
       description:
-        "Recipient email address, array of addresses (max 50), or a mailing-list UUID — the send then goes to every active (non-unsubscribed) subscriber of that list.",
+        "Recipient email address, array of addresses (max 50), or a mailing-list UUID — the send then goes to every active (non-unsubscribed) subscriber of that list (at most 50) as one email per member, addressed to that member only, with a footer naming the list, the sender identification set at /admin/settings and a personal unsubscribe link, plus `List-Unsubscribe` headers. Mailing-list sends take no `cc`/`bcc`, and a real send to a public list is refused while the sender identification is incomplete.",
     }),
     from: withOpenApi(shape.from, {
       description:

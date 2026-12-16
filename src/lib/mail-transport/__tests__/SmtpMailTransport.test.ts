@@ -154,3 +154,27 @@ describe("SmtpMailTransport attachments", () => {
     expect(message).not.toMatch(/content-disposition/i);
   });
 });
+
+describe("SmtpMailTransport headers", () => {
+  it("writes custom headers such as List-Unsubscribe into the message", async () => {
+    const message = await composeMessage({
+      ...baseOptions,
+      headers: {
+        "List-Unsubscribe":
+          "<https://mail.example.com/api/mailing-lists/unsubscribe/one-click?token=abc>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    });
+
+    // Nodemailer folds long header lines onto an indented continuation
+    // line (RFC 5322 folding), so unfold the headers before matching.
+    const unfolded = message.replace(/\r?\n[ \t]+/g, " ");
+
+    expect(unfolded).toMatch(
+      /^list-unsubscribe: <https:\/\/mail\.example\.com\/api\/mailing-lists\/unsubscribe\/one-click\?token=abc>$/im,
+    );
+    expect(unfolded).toMatch(
+      /^list-unsubscribe-post: List-Unsubscribe=One-Click$/im,
+    );
+  });
+});

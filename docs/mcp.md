@@ -32,14 +32,14 @@ commands: **`/admin/mcp`** ("Connect an AI agent (MCP)" on the dashboard).
 | Tool | What it answers | Scope |
 | --- | --- | --- |
 | `list_mailing_lists` | Every mailing list (public and private) with its `member_count` and `unsubscribed_count`. | `mail:mailing-lists.read` |
-| `list_mailing_list_members` | Who is in one list. Default: active members. `status: "unsubscribed"` or `"all"` widens it. Paged (`limit` up to 250, default 100; follow `next_offset`). | `mail:subscribers.read` |
+| `list_mailing_list_members` | Who is in one list, with when each confirmed their subscription (`consent_confirmed_at`, null when there is no consent record). Default: active members. `status: "unsubscribed"` or `"all"` widens it. Paged (`limit` up to 250, default 100; follow `next_offset`). | `mail:subscribers.read` |
 | `find_subscriber_memberships` | Which lists one email address is in (case-insensitive), and whether it is still active in each. | `mail:subscribers.read` |
 | `list_email_templates` | Every email template: its ID, what it is for, the props it takes, and sample props. | `mail:templates.read` |
 | `render_email_template` | Renders a template with the `props` you give (default: its sample props) to the HTML and plain text an email would carry; `format: "text"` or `"html"` returns one. Props that don't fit are a tool error naming the prop. Sends nothing. | `mail:templates.read` |
 | `list_test_emails` | The emails the fake-send `test-database-transport` captured instead of delivering, newest first: sender, recipients, subject, attachments (no bodies). Paged (`limit` up to 100, default 20; follow `next_offset`). | `mail:test-emails.read` |
 | `read_test_email` | One captured email in full: HTML and text bodies and attachments (their base64 bytes only with `include_attachment_content`). | `mail:test-emails.read` |
 | `list_mail_transports` | Each transport (`resend`, `smtp`, `test-database-transport`): whether it is configured, enabled and the default. Never credentials; there is no tool that changes a transport. | `mail:transports.read` |
-| `send_email` | Sends an email (a template with its props, or `text` + `html`) to up to 50 addresses (`to`, plus `cc` / `bcc`) or a mailing list's active members (`mailing_list_id`, at most 50), from the default sender or `from`, through the default transport or `transport`. **Asks you first**: see [Sending email](#sending-email). | `mail:send` |
+| `send_email` | Sends an email (a template with its props, or `text` + `html`) to up to 50 addresses (`to`, plus `cc` / `bcc`) or a mailing list's active members (`mailing_list_id`, at most 50; one email per member with an unsubscribe footer, no `cc` / `bcc`; a public list needs the sender identification set at `/admin/settings`), from the default sender or `from`, through the default transport or `transport`. **Asks you first**: see [Sending email](#sending-email). | `mail:send` |
 
 The scopes are defined in `api-scopes.json` (synced to the auth server; see setup step 4)
 and `src/lib/mail-server-api-scopes.ts`. Connecting and listing the tools need

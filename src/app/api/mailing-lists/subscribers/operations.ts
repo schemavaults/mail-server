@@ -29,6 +29,10 @@ const mailingListSubscriberWithStatusSchema = z
       description:
         "The address's latest unsubscribe from the list as a Unix timestamp in milliseconds; null while active.",
     }),
+    consent_confirmed_at: z.number().nonnegative().nullable().openapi({
+      description:
+        "When the address confirmed its subscription by double opt-in email (its CASL consent record), as a Unix timestamp in milliseconds; null when the server holds no consent record for it (e.g. it subscribed before consent records were kept). Ask such members to confirm with POST /api/mailing-lists/reconfirm.",
+    }),
   })
   .openapi("MailingListSubscriberWithStatus");
 
@@ -39,7 +43,7 @@ export const listSubscribers = defineOperation({
   tags: [OPENAPI_TAGS.mailingLists],
   summary: "List a mailing list's subscribers",
   description:
-    "Every address that subscribed to the list, most recently subscribed first, each marked `active` (a send to the list reaches it) or `unsubscribed` (it unsubscribed, so sends skip it). Each address appears once, compared case-insensitively. Filter with `status`.",
+    "Every address that subscribed to the list, most recently subscribed first, each marked `active` (a send to the list reaches it) or `unsubscribed` (it unsubscribed, so sends skip it), with when it confirmed its subscription (`consent_confirmed_at`). Each address appears once, compared case-insensitively. Filter with `status`.",
   auth: adminAuth(mailServerApiScopes.subscribersRead),
   request: {
     query: z.object({
@@ -78,7 +82,11 @@ export const listSubscribers = defineOperation({
 
     const subscribers = listSubscriberStatuses(membership)
       .filter((subscriber) => status === "all" || subscriber.status === status)
-      .map((subscriber) => ({ mailing_list_id, ...subscriber }));
+      .map((subscriber) => ({
+        mailing_list_id,
+        ...subscriber,
+        consent_confirmed_at: subscriber.consent_confirmed_at ?? null,
+      }));
 
     return ctx.json(200, { success: true, data: subscribers });
   },
