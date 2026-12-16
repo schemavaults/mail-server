@@ -163,6 +163,7 @@ const fakeEmailSender: McpToolDataSources["emailSender"] = {
     from: "Acme <noreply@acme.test>",
     to: body.to,
     mailingListId: null,
+    mailingList: null,
   }),
   send: async () => {},
 };

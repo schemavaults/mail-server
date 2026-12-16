@@ -189,6 +189,14 @@ export class MailingListRegistry implements IMailingListRegistry {
       mailing_list_id,
       email,
       subscribe_time: Date.now(),
+      // Added without a confirmed request: no consent record.
+      consent_requested_at: null,
+      consent_confirmed_at: null,
+      consent_method: null,
+      consent_request_source: null,
+      consent_list_name: null,
+      consent_list_description: null,
+      consent_sender_identification: null,
     };
 
     if (!this.isValidMailingListSubscriberDefinition(newSubscriberDefinition)) {
@@ -408,12 +416,13 @@ export class MailingListRegistry implements IMailingListRegistry {
       return null;
     }
     const normalized = {
-      // Requests made before migration 00017 have no snapshot.
-      consent_request_source: null,
-      consent_list_name: null,
-      consent_list_description: null,
-      consent_sender_identification: null,
       ...result,
+      // Requests made before migration 00017 have no snapshot.
+      consent_request_source: result.consent_request_source ?? null,
+      consent_list_name: result.consent_list_name ?? null,
+      consent_list_description: result.consent_list_description ?? null,
+      consent_sender_identification:
+        result.consent_sender_identification ?? null,
       created_at:
         typeof result.created_at === "number"
           ? result.created_at
