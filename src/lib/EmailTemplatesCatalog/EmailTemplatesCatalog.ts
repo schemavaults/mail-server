@@ -46,6 +46,8 @@ export const EmailTemplatesCatalog = {
     ),
   "trial-ending": async () =>
     import("./email-template-refs/TrialEnding").then((m) => m.default),
+  "upcoming-renewal": async () =>
+    import("./email-template-refs/UpcomingRenewal").then((m) => m.default),
   "usage-limit-warning": async () =>
     import("./email-template-refs/UsageLimitWarning").then((m) => m.default),
   "verify-email": async () =>
