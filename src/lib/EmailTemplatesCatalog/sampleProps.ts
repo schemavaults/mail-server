@@ -15,6 +15,7 @@ import SubscriptionCancelledEmail from "@/email-templates/subscription-cancelled
 import TeamInvitationEmail from "@/email-templates/team-invitation";
 import TeamInvitationAcceptedEmail from "@/email-templates/team-invitation-accepted";
 import TrialEndingEmail from "@/email-templates/trial-ending";
+import UpcomingRenewalEmail from "@/email-templates/upcoming-renewal";
 import UsageLimitWarningEmail from "@/email-templates/usage-limit-warning";
 import VerifyEmail from "@/email-templates/verify-email";
 import WelcomeEmail from "@/email-templates/welcome";
@@ -50,6 +51,7 @@ export const sampleEmailTemplateProps = {
   "team-invitation": TeamInvitationEmail.PreviewProps,
   "team-invitation-accepted": TeamInvitationAcceptedEmail.PreviewProps,
   "trial-ending": TrialEndingEmail.PreviewProps,
+  "upcoming-renewal": UpcomingRenewalEmail.PreviewProps,
   "usage-limit-warning": UsageLimitWarningEmail.PreviewProps,
   "verify-email": VerifyEmail.PreviewProps,
   welcome: WelcomeEmail.PreviewProps,
