@@ -109,6 +109,11 @@ const listedSubscriber = z.object({
   unsubscribed_at: isoTimestamp
     .nullable()
     .describe("The latest unsubscribe; null for active members."),
+  consent_confirmed_at: isoTimestamp
+    .nullable()
+    .describe(
+      "When the address confirmed its subscription by double opt-in email (its consent record); null when the server holds no consent record for it.",
+    ),
 });
 
 const listMembersOutput = z.object({
@@ -279,12 +284,20 @@ export function registerMailingListTools(
         status: "active" as const,
         subscribed_at: toIso(member.subscribe_time),
         unsubscribed_at: null,
+        consent_confirmed_at:
+          member.consent_confirmed_at == null
+            ? null
+            : toIso(member.consent_confirmed_at),
       }));
       const unsubscribed = membership.unsubscribed.map((subscriber) => ({
         email: subscriber.email,
         status: "unsubscribed" as const,
         subscribed_at: toIso(subscriber.subscribe_time),
         unsubscribed_at: toIso(subscriber.unsubscribe_time),
+        consent_confirmed_at:
+          subscriber.consent_confirmed_at == null
+            ? null
+            : toIso(subscriber.consent_confirmed_at),
       }));
       const matching =
         status === "active"

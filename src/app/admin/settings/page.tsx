@@ -10,8 +10,9 @@ import {
 import SettingsClientView from "./settings-client-view";
 
 /**
- * Deployment-wide settings: currently the default time zone the admin
- * pages show times in and /admin/email-traffic groups traffic by.
+ * Deployment-wide settings: the default time zone the admin pages show
+ * times in and /admin/email-traffic groups traffic by, and the sender
+ * identification mailing-list emails carry (CASL).
  */
 export default async function AdminSettingsPage(): Promise<ReactElement> {
   await connection();

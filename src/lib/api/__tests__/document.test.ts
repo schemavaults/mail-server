@@ -16,6 +16,8 @@ const EXPECTED_PATHS: Record<string, string[]> = {
   "/api/mailing-lists/join": ["post"],
   "/api/mailing-lists/confirm": ["post"],
   "/api/mailing-lists/unsubscribe": ["post"],
+  "/api/mailing-lists/unsubscribe/one-click": ["post"],
+  "/api/mailing-lists/reconfirm": ["post"],
   "/api/mailing-lists/subscribers": ["get"],
   "/api/templates": ["get"],
   "/api/test-emails": ["get"],

@@ -15,6 +15,22 @@ elicitation also show the user a confirmation from the server). See
 [docs/mcp.md](./docs/mcp.md) for the setup, and `/admin/mcp` in the admin
 console for copy-paste instructions.
 
+## Mailing lists and CASL
+
+Email sent to a mailing list goes out as one email per member (cc/bcc are
+refused), each ending with a footer that says why the member gets it, gives
+their personal unsubscribe link, and identifies the sender, and each carrying
+`List-Unsubscribe` / `List-Unsubscribe-Post` headers for one-click
+unsubscribes. Before sending to a **public** mailing list, an administrator
+must fill in the sender's business name, mailing address and contact at
+`/admin/settings` (Sender identification); real sends to public lists are
+refused until all three are set. Private lists and dry runs are not affected.
+
+Joining a list sends a request for consent; confirming it records when and
+for what the member consented. Members who joined before consent was
+recorded have none: `/admin/subscribers/<list>` shows them and can email
+them a request to confirm, in batches of 50 (`POST /api/mailing-lists/reconfirm`).
+
 ## API scopes
 
 Every signed-in action (each authenticated `/api` operation and each MCP tool)

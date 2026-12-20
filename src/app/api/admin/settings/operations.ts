@@ -16,6 +16,7 @@ import {
   type DeploymentSettings,
 } from "@/lib/mail-db";
 import { deploymentSettingsSchema } from "@/lib/mail-db/deployment-settings-table";
+import { settingValue } from "@/lib/mailing-list-compliance/sender-identification";
 import { updateDeploymentSettingsBodySchema } from "./update-settings-body-schema";
 
 export const getDeploymentSettings = defineOperation({
@@ -44,8 +45,10 @@ export const getDeploymentSettings = defineOperation({
   },
 });
 
-// Changes deployment-wide settings. Currently the default time zone, which
-// the admin pages show times in and /admin/email-traffic groups traffic by.
+// Changes deployment-wide settings: the default time zone, which the admin
+// pages show times in and /admin/email-traffic groups traffic by, and the
+// sender identification every mailing-list email and subscription
+// confirmation request carries (CASL).
 export const updateDeploymentSettings = defineOperation({
   method: "patch",
   path: "/api/admin/settings",
@@ -53,7 +56,7 @@ export const updateDeploymentSettings = defineOperation({
   tags: [OPENAPI_TAGS.adminSettings],
   summary: "Change the deployment settings",
   description:
-    "Changes the given deployment settings; omitted settings keep their values. `default_time_zone` sets the IANA time zone the admin pages show times in and email traffic is grouped by (null = each viewer's browser time zone); it must be known to both the runtime and the database.",
+    "Changes the given deployment settings; omitted settings keep their values. `default_time_zone` sets the IANA time zone the admin pages show times in and email traffic is grouped by (null = each viewer's browser time zone); it must be known to both the runtime and the database. `sender_business_name`, `sender_mailing_address` and `sender_contact` identify the sender in every mailing-list email's footer and in subscription confirmation requests (null or empty unsets one); real sends to public mailing lists are refused until all three are set.",
   auth: adminAuth(mailServerApiScopes.settingsWrite),
   request: {
     body: {
@@ -74,7 +77,23 @@ export const updateDeploymentSettings = defineOperation({
   },
   handler: async (ctx) => {
     const { default_time_zone } = ctx.body;
-    if (default_time_zone === undefined) {
+    const senderUpdate = {
+      ...(ctx.body.sender_business_name !== undefined
+        ? { sender_business_name: settingValue(ctx.body.sender_business_name) }
+        : {}),
+      ...(ctx.body.sender_mailing_address !== undefined
+        ? {
+            sender_mailing_address: settingValue(
+              ctx.body.sender_mailing_address,
+            ),
+          }
+        : {}),
+      ...(ctx.body.sender_contact !== undefined
+        ? { sender_contact: settingValue(ctx.body.sender_contact) }
+        : {}),
+    };
+    const changesSender = Object.keys(senderUpdate).length > 0;
+    if (default_time_zone === undefined && !changesSender) {
       throw badRequest("No settings to update.", "nothing_to_update");
     }
 
@@ -84,11 +103,17 @@ export const updateDeploymentSettings = defineOperation({
       const registry = new DeploymentSettingsRegistry(dbh);
       // Traffic is grouped by this zone in SQL, so Postgres must know it.
       settings =
+        default_time_zone !== undefined &&
         default_time_zone !== null &&
         !(await registry.isTimeZoneKnownToDatabase(default_time_zone))
           ? null
           : await registry.updateSettings(
-              { default_time_zone },
+              {
+                ...(default_time_zone !== undefined
+                  ? { default_time_zone }
+                  : {}),
+                ...senderUpdate,
+              },
               ctx.auth.user.uid,
             );
     } catch (e: unknown) {
@@ -102,13 +127,19 @@ export const updateDeploymentSettings = defineOperation({
       );
     }
 
+    const timeZoneMessage =
+      settings.default_time_zone === null
+        ? "Times are now shown in each viewer's browser time zone."
+        : `Times are now shown in ${settings.default_time_zone}.`;
     return ctx.json(200, {
       success: true,
       data: settings,
       message:
-        settings.default_time_zone === null
-          ? "Times are now shown in each viewer's browser time zone."
-          : `Times are now shown in ${settings.default_time_zone}.`,
+        default_time_zone !== undefined && !changesSender
+          ? timeZoneMessage
+          : changesSender && default_time_zone === undefined
+            ? "Sender identification saved."
+            : `Settings saved. ${timeZoneMessage}`,
     });
   },
 });

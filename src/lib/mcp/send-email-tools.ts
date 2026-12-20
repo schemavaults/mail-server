@@ -8,6 +8,7 @@ import BadEmailTemplatePropsError from "@/lib/error/BadEmailTemplatePropsError";
 import { MAIL_TRANSPORT_KINDS } from "@/lib/mail-transport";
 import {
   MAX_RECIPIENTS_PER_SEND,
+  type DispatchResult,
   type PreparedSend,
 } from "@/lib/send-request";
 import {
@@ -39,7 +40,7 @@ export interface McpEmailSender {
   send: (
     prepared: PreparedSend,
     caller: { uid: string | null; clientId: string },
-  ) => Promise<void>;
+  ) => Promise<DispatchResult | void>;
 }
 
 /** Sending is not read-only, cannot be undone and reaches outside this server. */
@@ -70,7 +71,7 @@ const sendEmailInput = z.object({
     .uuid()
     .optional()
     .describe(
-      `Send to every active member of this mailing list (from list_mailing_lists) instead of \`to\`. Refused when it has no members or more than ${MAX_RECIPIENTS_PER_SEND}.`,
+      `Send to every active member of this mailing list (from list_mailing_lists) instead of \`to\`: one email per member, addressed to them only, with a footer (why they get it, the sender identification, a personal unsubscribe link). Refused when it has no members or more than ${MAX_RECIPIENTS_PER_SEND}, with \`cc\`/\`bcc\`, and, for a public list, while the sender identification at /admin/settings is incomplete.`,
     ),
   cc: addresses.optional().describe("Cc recipient email addresses."),
   bcc: addresses.optional().describe("Bcc recipient email addresses."),
@@ -122,6 +123,13 @@ const sendEmailOutput = z.object({
     .nullable()
     .describe("The mailing list the email went to, or null."),
   transport: z.string().describe("The transport that accepted the email."),
+  failed_count: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "For a mailing list: members whose email could not be sent (the others were sent). Present only when some failed.",
+    ),
   confirmed_by: z
     .enum(["user", "agent"])
     .describe(
@@ -302,8 +310,9 @@ export function registerSendEmailTools(
       }
 
       const authInfo = ctx.http?.authInfo;
+      let dispatched: DispatchResult | void;
       try {
-        await sender.send(prepared, {
+        dispatched = await sender.send(prepared, {
           uid: (authInfo?.extra?.uid as string | null | undefined) ?? null,
           clientId: authInfo?.clientId ?? "unknown",
         });
@@ -312,11 +321,13 @@ export function registerSendEmailTools(
       }
 
       const recipients = Array.isArray(prepared.to) ? prepared.to : [prepared.to];
+      const failedCount = dispatched?.mailingList?.failed_count ?? 0;
       return result({
         sent: true as const,
         recipient_count: recipients.length,
         mailing_list_id: prepared.mailingListId,
         transport: prepared.transportId,
+        ...(failedCount > 0 ? { failed_count: failedCount } : {}),
         confirmed_by: confirmedBy,
       });
     },

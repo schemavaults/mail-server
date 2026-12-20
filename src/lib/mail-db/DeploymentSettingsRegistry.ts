@@ -30,7 +30,13 @@ export class DeploymentSettingsRegistry {
   public async getSettings(): Promise<DeploymentSettings> {
     const row = await this.db
       .selectFrom("deployment_settings")
-      .select(["default_time_zone", "updated_at"])
+      .select([
+        "default_time_zone",
+        "sender_business_name",
+        "sender_mailing_address",
+        "sender_contact",
+        "updated_at",
+      ])
       .where("deployment_settings_id", "=", DEPLOYMENT_SETTINGS_ROW_ID)
       .executeTakeFirst();
     if (row === undefined) return DEFAULT_DEPLOYMENT_SETTINGS;
@@ -38,6 +44,9 @@ export class DeploymentSettingsRegistry {
     const updated_at: number | string = row.updated_at;
     return {
       default_time_zone: row.default_time_zone,
+      sender_business_name: row.sender_business_name ?? null,
+      sender_mailing_address: row.sender_mailing_address ?? null,
+      sender_contact: row.sender_contact ?? null,
       updated_at:
         typeof updated_at === "number"
           ? updated_at
@@ -47,32 +56,38 @@ export class DeploymentSettingsRegistry {
 
   /** Saves the given settings, leaving any omitted setting as it was. */
   public async updateSettings(
-    update: Partial<Pick<DeploymentSettings, "default_time_zone">>,
+    update: Partial<Omit<DeploymentSettings, "updated_at">>,
     updated_by_user_id: string,
   ): Promise<DeploymentSettings> {
     const current = await this.getSettings();
-    const default_time_zone =
-      update.default_time_zone === undefined
-        ? current.default_time_zone
-        : update.default_time_zone;
+    const pick = <K extends keyof Omit<DeploymentSettings, "updated_at">>(
+      key: K,
+    ): DeploymentSettings[K] =>
+      update[key] === undefined ? current[key] : (update[key] as DeploymentSettings[K]);
+    const values = {
+      default_time_zone: pick("default_time_zone"),
+      sender_business_name: pick("sender_business_name"),
+      sender_mailing_address: pick("sender_mailing_address"),
+      sender_contact: pick("sender_contact"),
+    };
     const updated_at = Date.now();
     await this.db
       .insertInto("deployment_settings")
       .values({
         deployment_settings_id: DEPLOYMENT_SETTINGS_ROW_ID,
-        default_time_zone,
+        ...values,
         updated_at,
         updated_by_user_id,
       })
       .onConflict((oc) =>
         oc.column("deployment_settings_id").doUpdateSet({
-          default_time_zone,
+          ...values,
           updated_at,
           updated_by_user_id,
         }),
       )
       .execute();
-    return { default_time_zone, updated_at };
+    return { ...values, updated_at };
   }
 
   /**
