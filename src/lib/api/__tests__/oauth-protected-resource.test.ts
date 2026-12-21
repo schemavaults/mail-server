@@ -75,6 +75,8 @@ describe("GET /.well-known/oauth-protected-resource", () => {
         "mail:branding.write",
         "mail:settings.read",
         "mail:settings.write",
+        "mail:notifications.read",
+        "mail:notifications.write",
       ],
       resource_name: "Acme Mail Server API",
       resource_documentation: "https://mail.acme.test/docs",

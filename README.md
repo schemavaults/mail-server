@@ -31,6 +31,19 @@ for what the member consented. Members who joined before consent was
 recorded have none: `/admin/subscribers/<list>` shows them and can email
 them a request to confirm, in batches of 50 (`POST /api/mailing-lists/reconfirm`).
 
+## Installable app and push notifications
+
+The admin console can be installed to a phone's home screen or a desktop as
+an app (PWA), with the deployment's own name and icon: the app icon is drawn
+from the uploads on `/admin/branding` (a dedicated app icon, else the logo,
+else the favicon). Admins can turn on push notifications per device at
+`/admin/notifications`, send themselves a test notification, and choose to be
+sent a summary of mailing list sign-ups at most once an hour, day or week.
+Push notifications need a VAPID key pair and subject, set up at
+`/admin/settings`, and the summaries a scheduler calling
+`/api/cron/push-notification-summaries` hourly with the deployment's
+`CRON_SECRET`. See [docs/push-notifications.md](./docs/push-notifications.md).
+
 ## API scopes
 
 Every signed-in action (each authenticated `/api` operation and each MCP tool)

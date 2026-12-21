@@ -34,7 +34,7 @@ const uploadFormSchema = z
   .openapi("BrandingAssetUploadForm");
 
 /**
- * Upload a custom branding asset (logo or favicon) as multipart form data
+ * Upload a custom branding asset (logo, favicon or app icon) as multipart form data
  * with the image under the `file` field. Replaces any previously uploaded
  * asset of the same kind.
  */

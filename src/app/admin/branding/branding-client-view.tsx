@@ -18,15 +18,26 @@ import uploadBrandingAsset from "@/lib/client-mail-db-actions/uploadBrandingAsse
 import removeBrandingAsset from "@/lib/client-mail-db-actions/removeBrandingAsset";
 import { useMailAppId } from "@/contexts/MailAppIdContext";
 import { useTimestampFormatters } from "@/contexts/DeploymentTimeZoneContext";
+import { appIconUrl } from "@/lib/pwa/app-icon-variants";
 
 export interface BrandingClientViewProps {
   initialAssets: readonly BrandingAssetMetadata[];
 }
 
-const ASSET_KIND_DETAILS: Record<
-  BrandingAssetKind,
-  { title: string; description: string; previewClassName: string }
-> = {
+interface AssetKindDetails {
+  title: string;
+  description: string;
+  previewClassName: string;
+  /**
+   * Previews what the asset is used for rather than the upload itself, given
+   * a cache-busting version. Defaults to the uploaded asset's own URL.
+   */
+  previewUrl?: (version: number) => string;
+  /** Status line while nothing is uploaded for the kind. */
+  defaultStatus?: string;
+}
+
+const ASSET_KIND_DETAILS: Record<BrandingAssetKind, AssetKindDetails> = {
   logo: {
     title: "Logo",
     description:
@@ -38,6 +49,16 @@ const ASSET_KIND_DETAILS: Record<
     description:
       "Shown in browser tabs and bookmarks. A square PNG or ICO of 32×32px or larger is recommended.",
     previewClassName: "h-8 w-8",
+  },
+  app_icon: {
+    title: "App icon",
+    description:
+      "Optional. The icon of the installed app (home screen, app switcher) and of its push notifications. Without one, the app icon is drawn from the logo, else the favicon. A square PNG of 512×512px or larger, with a margin around the artwork, is recommended.",
+    previewClassName: "h-16 w-16",
+    // The rendered icon, whichever upload it is drawn from.
+    previewUrl: (version) => appIconUrl("192", "any", version),
+    defaultStatus:
+      "No app icon uploaded: the app icon (shown) is drawn from the logo, else the favicon, else the bundled default icon.",
   },
 };
 
@@ -52,17 +73,20 @@ interface BrandingAssetCardProps {
   ) => Promise<BrandingAssetMetadata | null>;
   /** Must never reject — the parent surfaces failures via toast. */
   onRemove: (asset_kind: BrandingAssetKind) => Promise<boolean>;
+  /** Newest upload time of any asset, so derived previews refresh too. */
+  assetsVersion: number;
 }
 
 /**
- * Each card owns its own transition + file input so the logo and favicon can
- * be managed independently.
+ * Each card owns its own transition + file input so the logo, favicon and
+ * app icon can be managed independently.
  */
 function BrandingAssetCard({
   asset_kind,
   metadata,
   onUpload,
   onRemove,
+  assetsVersion,
 }: BrandingAssetCardProps): ReactElement {
   const details = ASSET_KIND_DETAILS[asset_kind];
   const { formatDateTime } = useTimestampFormatters();
@@ -77,7 +101,9 @@ function BrandingAssetCard({
     metadata?.updated_at ?? 0,
   );
 
-  const previewSrc = `/api/branding/${asset_kind}?v=${previewVersion}`;
+  const previewSrc = details.previewUrl
+    ? details.previewUrl(Math.max(previewVersion, assetsVersion))
+    : `/api/branding/${asset_kind}?v=${previewVersion}`;
 
   function handleUpload() {
     if (!selectedFile) {
@@ -114,7 +140,8 @@ function BrandingAssetCard({
           <span className="text-xs text-muted-foreground">
             {metadata
               ? `Custom ${details.title.toLowerCase()} uploaded ${formatDateTime(metadata.updated_at)}`
-              : `Using the bundled default ${details.title.toLowerCase()}.`}
+              : (details.defaultStatus ??
+                `Using the bundled default ${details.title.toLowerCase()}.`)}
           </span>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element -- dynamic
@@ -176,6 +203,13 @@ export default function BrandingClientView({
     Object.fromEntries(
       initialAssets.map((asset) => [asset.asset_kind, asset]),
     ),
+  );
+
+  // Bumped on removals too (a removal leaves no upload time behind).
+  const [removalVersion, setRemovalVersion] = useState<number>(0);
+  const assetsVersion: number = Math.max(
+    removalVersion,
+    ...Object.values(assets).map((asset) => asset?.updated_at ?? 0),
   );
 
   function getAuthClient(): ISchemaVaultsAuthClient | null {
@@ -253,6 +287,7 @@ export default function BrandingClientView({
         delete next[asset_kind];
         return next;
       });
+      setRemovalVersion(Date.now());
       toast({
         title: "Asset removed",
         description: `The default ${asset_kind} will be used from now on.`,
@@ -298,9 +333,11 @@ export default function BrandingClientView({
           )}
         >
           <p className="text-sm text-muted-foreground">
-            Upload a custom logo and favicon to white-label this mail server.
-            Uploaded images take effect immediately across the public pages;
-            removing an upload reverts to the bundled default. Brand name,
+            Upload a custom logo, favicon and app icon to white-label this mail
+            server. Uploaded images take effect immediately across the public
+            pages and the installable app (an installed app may take a while to
+            refresh its home-screen icon); removing an upload reverts to the
+            bundled default. Brand name,
             colors, and URLs are configured via <code>BRAND_*</code>{" "}
             environment variables.
           </p>
@@ -315,6 +352,7 @@ export default function BrandingClientView({
                 metadata={assets[asset_kind] ?? null}
                 onUpload={handleUpload}
                 onRemove={handleRemove}
+                assetsVersion={assetsVersion}
               />
             ))}
           </div>

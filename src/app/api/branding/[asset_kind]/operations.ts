@@ -18,11 +18,12 @@ import {
 const DEFAULT_ASSET_PATHS: Record<BrandingAssetKind, string> = {
   logo: "/media/logo.png",
   favicon: "/media/favicon.ico",
+  app_icon: "/media/icon.png",
 };
 
 /**
  * Public, unauthenticated operation serving the white-label branding assets
- * (logo and favicon). Uploaded assets come from the BRANDING_ASSETS table;
+ * (logo, favicon and app icon). Uploaded assets come from the BRANDING_ASSETS table;
  * kinds without an upload redirect to the bundled default asset.
  */
 export const getBrandingAsset = defineOperation({
@@ -30,7 +31,7 @@ export const getBrandingAsset = defineOperation({
   path: "/api/branding/{asset_kind}",
   operationId: "getBrandingAsset",
   tags: [OPENAPI_TAGS.branding],
-  summary: "Serve a branding asset (logo or favicon)",
+  summary: "Serve a branding asset (logo, favicon or app icon)",
   description:
     "Serves the admin-uploaded asset for the kind; kinds without an upload (or with the database unreachable) redirect to the bundled default asset.",
   auth: publicAccess(),

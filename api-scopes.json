@@ -68,7 +68,7 @@
     },
     {
       "scope": "mail:branding.write",
-      "description": "Upload or remove the custom logo and favicon",
+      "description": "Upload or remove the custom logo, favicon and app icon",
       "allow_dynamic_clients": false
     },
     {
@@ -79,6 +79,16 @@
     {
       "scope": "mail:settings.write",
       "description": "Change the deployment settings",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:notifications.read",
+      "description": "View your push notification devices and notification preferences",
+      "allow_dynamic_clients": false
+    },
+    {
+      "scope": "mail:notifications.write",
+      "description": "Turn push notifications on or off for your devices, change your notification preferences and send yourself a test notification",
       "allow_dynamic_clients": false
     }
   ]

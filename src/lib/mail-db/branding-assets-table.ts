@@ -4,10 +4,12 @@ import { z } from "@/lib/zod-openapi";
 /**
  * The kinds of white-label assets an admin can upload from /admin/branding.
  * One row is stored per kind; the app falls back to the bundled default
- * asset for kinds without a row.
+ * asset for kinds without a row. `app_icon` is the installed app's
+ * (home-screen and notification) icon; without one, the app icon is drawn
+ * from the logo, else the favicon (see src/lib/pwa/app-icon.tsx).
  */
 export const brandingAssetKindSchema = z
-  .enum(["logo", "favicon"])
+  .enum(["logo", "favicon", "app_icon"])
   .openapi("BrandingAssetKind", {
     description: "Kind of white-label branding asset.",
   });
