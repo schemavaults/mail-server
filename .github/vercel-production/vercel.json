@@ -1,0 +1,9 @@
+{
+  "ignoreCommand": "exit 1",
+  "crons": [
+    {
+      "path": "/api/cron/push-notification-summaries",
+      "schedule": "0 22 * * *"
+    }
+  ]
+}

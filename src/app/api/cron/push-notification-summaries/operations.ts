@@ -32,7 +32,7 @@ const digestRunSchema = z
   .openapi("PushNotificationSummariesRun");
 
 const DESCRIPTION =
-  "Sends every push notification summary that is due: each admin with mailing-list sign-up summaries on gets one if their chosen period (hour, day, week) has passed since their last one and someone joined their chosen lists since. Safe to call as often as wanted (it never notifies anyone more often than they chose); call it hourly. Sign-ups also trigger it, so the first sign-up after a quiet period is reported at once; this call sends what accumulated after. GET is what Vercel Cron sends.";
+  "Sends every push notification summary that is due: each admin with mailing-list sign-up summaries on gets one if their chosen period (hour, day, week) has passed since their last one and someone joined their chosen lists since. Safe to call as often as wanted (it never notifies anyone more often than they chose); call it hourly, or at least daily. Sign-ups also trigger it, so the first sign-up after a quiet period is reported at once; this call sends what accumulated after. GET is what Vercel Cron sends.";
 
 const NOTES =
   "Schedulers present the deployment's `CRON_SECRET` as a bearer token.";

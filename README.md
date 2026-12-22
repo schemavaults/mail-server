@@ -41,8 +41,10 @@ else the favicon). Admins can turn on push notifications per device at
 sent a summary of mailing list sign-ups at most once an hour, day or week.
 Push notifications need a VAPID key pair and subject, set up at
 `/admin/settings`, and the summaries a scheduler calling
-`/api/cron/push-notification-summaries` hourly with the deployment's
-`CRON_SECRET`. See [docs/push-notifications.md](./docs/push-notifications.md).
+`/api/cron/push-notification-summaries` with the deployment's `CRON_SECRET`
+(the official deployment's CI schedules it daily at 5 PM EST; every other
+deployment schedules its own). See
+[docs/push-notifications.md](./docs/push-notifications.md).
 
 ## API scopes
 
