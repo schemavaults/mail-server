@@ -5,8 +5,12 @@ import { appIconUrl } from "./app-icon-variants";
 export const DEFAULT_APP_THEME_COLOR = "#2563eb";
 export const DEFAULT_APP_BACKGROUND_COLOR = "#ffffff";
 
-/** Where the installed app opens. */
-export const PWA_START_URL = "/admin";
+/**
+ * Where the installed app opens: the homepage, not /admin. Anyone can install
+ * the app (a subscriber managing their subscription, say), and admins reach
+ * the admin pages from the homepage's admin links or the header menu.
+ */
+export const PWA_START_URL = "/";
 
 /**
  * What the installed app (PWA) looks like: names and colours, resolved from

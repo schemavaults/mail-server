@@ -24,7 +24,8 @@ Open **Notifications** (`/admin/notifications`) in the admin console:
 
 **iPhone and iPad** deliver web push notifications only to apps added to the
 Home Screen (iOS/iPadOS 16.4 or later): in Safari, tap Share, then **Add to
-Home Screen**, open the app from the Home Screen, and turn notifications on
+Home Screen**, open the app from the Home Screen (it opens on the homepage;
+sign in if you need to), go to **Notifications** and turn notifications on
 there.
 
 Devices and preferences belong to each admin: turning summaries on does not

@@ -102,9 +102,13 @@ export default function InstallAppCard(): ReactElement {
               , then <span className="font-medium text-foreground">Add</span>.
             </li>
             <li>
-              Open {appName} from your Home Screen and turn notifications on
-              there — iPhone and iPad deliver notifications to installed apps
-              only.
+              Open {appName} from your Home Screen, sign in if you need to,
+              then go to{" "}
+              <span className="font-medium text-foreground">
+                Push notifications &amp; app install
+              </span>{" "}
+              in your account menu and turn notifications on there — iPhone
+              and iPad deliver notifications to installed apps only.
             </li>
           </ol>
         ) : platform === "other" ? (
