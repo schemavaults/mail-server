@@ -59,10 +59,13 @@ keeps admins' preferences.
 
 A sign-up sends the summaries that are due right away, so the first sign-up
 after a quiet period is reported at once. Sign-ups that follow within the
-period are reported by the next summary, which a scheduler should trigger:
-call `/api/cron/push-notification-summaries` (GET or POST) **hourly**. It
-only sends what is due, so calling it more often never notifies anyone more
-often than they chose.
+period are reported by the next summary, which a scheduler triggers by
+calling `/api/cron/push-notification-summaries` (GET or POST). A call only
+sends what is due, so calling it more often never notifies anyone more often
+than they chose. How often it is called bounds how late those later sign-ups
+are reported: hourly keeps every summary on time; called daily, they wait for
+the next sign-up after the admin's period or for the next call, whichever
+comes first.
 
 The scheduler authenticates with a shared secret: set the deployment's
 `CRON_SECRET` environment variable to a random string of at least 16
@@ -72,10 +75,24 @@ characters, and send it as a bearer token:
 curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://mail.example.com/api/cron/push-notification-summaries
 ```
 
-On **Vercel**, Vercel Cron sends `Authorization: Bearer $CRON_SECRET`
-automatically when `CRON_SECRET` is set. Add a cron job to the project's
-`vercel.json` (hourly jobs need a Pro plan; Hobby projects can run them daily
-only, or use another scheduler such as GitHub Actions):
+An admin's access token with the `mail:notifications.write` scope is accepted
+too.
+
+**The official deployment** is published to Vercel by this repository's CI
+(the `publish` job, `.github/workflows/publish-production.yml`), which adds
+the official deployment's `vercel.json`
+(`.github/vercel-production/vercel.json`): Vercel Cron calls the endpoint
+daily at 22:00 UTC, which is 5 PM EST (6 PM EDT). Only that job puts the file
+in place, so it applies to no other deployment.
+
+**Every other deployment, white-labelled ones included, schedules its own
+calls.** Any scheduler that can send the request above works (a GitHub Actions
+`schedule` workflow in your own repository, your platform's cron, ...). On
+Vercel, Vercel Cron sends `Authorization: Bearer $CRON_SECRET` automatically
+when `CRON_SECRET` is set; its cron jobs are defined in the `vercel.json` of
+the deployment, for example from your own fork or deploy pipeline (Hobby
+plans run them at most daily, at some time within the scheduled UTC hour; Pro
+plans hourly or more often):
 
 ```json
 {
@@ -85,9 +102,8 @@ only, or use another scheduler such as GitHub Actions):
 }
 ```
 
-This repository does not ship a `vercel.json`, so each deployment chooses its
-own schedule. An admin's access token with the `mail:notifications.write`
-scope is accepted too.
+Do not commit a `vercel.json` to the root of this repository: every
+deployment built from it would pick it up (a unit test refuses one).
 
 ### 3. Branding the app
 

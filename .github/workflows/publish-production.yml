@@ -1,0 +1,130 @@
+name: Publish Production
+
+# Publishes the official @schemavaults/mail-server deployment: a Vercel
+# production deployment of this commit, with the official deployment's
+# vercel.json (.github/vercel-production/vercel.json). That file schedules
+# Vercel Cron's GET of /api/cron/push-notification-summaries daily at 22:00
+# UTC, which is 5 PM EST (6 PM EDT: Vercel Cron schedules are in UTC). Called
+# by CI on pushes to main, once the commit's build and E2E tests passed, the
+# production migrations ran and its API scopes were synced.
+#
+# Only this job adds a vercel.json. The repository root has none, and a unit
+# test keeps it so (src/lib/api/__tests__/vercel-production.test.ts):
+# white-labelled deployments build this repository in their own Vercel
+# projects and schedule their own cron jobs (docs/push-notifications.md).
+#
+# Runs only when the repository is configured for it; otherwise the publish
+# job is skipped (with a notice naming what is missing), so forks pass.
+# Configure, in the repository's Settings > Secrets and variables > Actions:
+#   - secret VERCEL_TOKEN: a Vercel access token that can deploy the project
+#   - variable VERCEL_ORG_ID: the ID of the Vercel team owning the project
+#   - variable VERCEL_PROJECT_ID: the official deployment's Vercel project ID
+# Vercel builds the deployment itself, with the project's own settings and
+# environment variables, as it builds Git deployments. The project must set
+# CRON_SECRET (at least 16 characters), which Vercel Cron sends as a bearer
+# token; without it the endpoint refuses the cron's requests.
+#
+# If the Vercel project is also connected to this repository (Vercel's Git
+# integration), each push to main also creates a production deployment there,
+# without the cron, which can finish after this one and replace it. Set the
+# project's Ignored Build Step (Settings > Git) to "Only build pre-production":
+# pull request previews keep working, and Git no longer deploys production.
+# The vercel.json above sets ignoreCommand to `exit 1`, so the deployment this
+# job creates is always built.
+
+on:
+  workflow_call:
+
+jobs:
+  configuration:
+    name: Check the Vercel settings
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+
+    steps:
+      # Secrets cannot appear in a job's `if`, so this job reports whether
+      # the required settings are present (never their values).
+      - id: check
+        env:
+          HAS_VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN != '' }}
+          HAS_VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID != '' }}
+          HAS_VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID != '' }}
+        run: |
+          missing=()
+          if [ "$HAS_VERCEL_TOKEN" != "true" ]; then
+            missing+=("the secret VERCEL_TOKEN")
+          fi
+          if [ "$HAS_VERCEL_ORG_ID" != "true" ]; then
+            missing+=("the variable VERCEL_ORG_ID")
+          fi
+          if [ "$HAS_VERCEL_PROJECT_ID" != "true" ]; then
+            missing+=("the variable VERCEL_PROJECT_ID")
+          fi
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            joined=$(printf '%s and ' "${missing[@]}")
+            joined=${joined% and }
+            echo "::notice title=Production not published::Not publishing to Vercel production, because this repository does not set ${joined} (Settings > Secrets and variables > Actions)."
+          fi
+
+  publish:
+    needs: configuration
+    if: needs.configuration.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    # One production deployment at a time. A newer push's run waits for the
+    # deployment in progress instead of cancelling it.
+    concurrency:
+      group: vercel-production
+      cancel-in-progress: false
+    env:
+      # Pinned: the Vercel CLI publishes new versions almost daily.
+      VERCEL_CLI_VERSION: 69.6.1
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install the Vercel CLI
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+
+      - name: Add the official deployment's vercel.json
+        run: |
+          if [ -e vercel.json ]; then
+            echo "::error::The repository root has a vercel.json. White-labelled deployments would pick it up; the official deployment's settings belong in .github/vercel-production/vercel.json."
+            exit 1
+          fi
+          cp .github/vercel-production/vercel.json vercel.json
+          cat vercel.json
+
+      # Pushes that land close together run CI side by side, and a slower run
+      # could otherwise deploy an older commit over a newer one, so only
+      # main's newest commit is published (by its own run, after its own
+      # checks). The CLI reads VERCEL_TOKEN, VERCEL_ORG_ID and
+      # VERCEL_PROJECT_ID from the environment, so the token never appears on
+      # a command line. It uploads this checkout (without .git and the other
+      # files Vercel always ignores), and Vercel builds it and promotes it to
+      # production. Its standard output is the deployment's URL.
+      - name: Deploy to Vercel production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: |
+          head_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ -z "$head_sha" ]; then
+            echo "::error::Could not read main's newest commit."
+            exit 1
+          fi
+          if [ "$head_sha" != "$GITHUB_SHA" ]; then
+            echo "::notice title=Production not published::Not publishing ${GITHUB_SHA}: main has moved on to ${head_sha}, which its own CI run publishes."
+            exit 0
+          fi
+          url=$(vercel deploy --prod --yes)
+          echo "Published ${GITHUB_SHA} to Vercel production: ${url}"
+          echo "Published \`${GITHUB_SHA}\` to Vercel production: ${url}" >> "$GITHUB_STEP_SUMMARY"

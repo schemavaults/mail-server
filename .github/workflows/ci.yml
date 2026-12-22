@@ -170,3 +170,14 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/sync-api-scopes.yml
     secrets: inherit
+
+  # Publishes the official deployment to Vercel production, with its
+  # vercel.json (the push notification summaries' daily cron), once the
+  # commit passed its checks, the migrations ran and the API scopes it
+  # requires exist. Skipped unless the repository sets VERCEL_TOKEN,
+  # VERCEL_ORG_ID and VERCEL_PROJECT_ID (see publish-production.yml).
+  publish:
+    needs: [build, e2e, migrate, sync-scopes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/publish-production.yml
+    secrets: inherit
