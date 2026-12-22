@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import nodemailer from "nodemailer";
-import type SMTPTransport from "nodemailer/lib/smtp-transport";
+import nodemailer, {
+  type SendMailOptions,
+  type SMTPSentMessageInfo,
+  type Transporter,
+} from "nodemailer";
 import { SmtpMailTransport } from "../SmtpMailTransport";
 import type { IMailTransportSendOptions } from "../types";
 
@@ -31,12 +34,12 @@ async function composeMessage(
   // Capture the composed message; the stream transport's SentMessageInfo
   // carries it, but SmtpMailTransport only returns the message ID.
   const transporter = {
-    sendMail: async (mail: nodemailer.SendMailOptions) => {
+    sendMail: async (mail: SendMailOptions) => {
       const info = await streamTransporter.sendMail(mail);
       message = (info.message as Buffer).toString("utf8");
       return info;
     },
-  } as unknown as nodemailer.Transporter<SMTPTransport.SentMessageInfo>;
+  } as unknown as Transporter<SMTPSentMessageInfo>;
 
   await new SmtpMailTransport(
     { kind: "smtp", host: "smtp.invalid", port: 587, secure: false, auth: null },
