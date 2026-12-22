@@ -30,6 +30,8 @@ import { useMailAppId } from "@/contexts/MailAppIdContext";
 import type { DeploymentSettings } from "@/lib/mail-db/deployment-settings-table";
 import updateDeploymentSettings from "@/lib/client-mail-db-actions/updateDeploymentSettings";
 import SenderIdentificationCard from "./sender-identification-card";
+import PushNotificationsCard from "./push-notifications-card";
+import type { WebPushConfiguration } from "@/lib/mail-db/web-push-settings-table";
 import {
   browserTimeZone,
   formatDateTime,
@@ -39,6 +41,8 @@ import {
 export interface SettingsClientViewProps {
   /** Null when the server failed to load them. */
   initialSettings: DeploymentSettings | null;
+  /** Null when the server failed to load it. */
+  initialPushConfiguration: WebPushConfiguration | null;
   loadError: string | null;
 }
 
@@ -63,6 +67,7 @@ function currentOffset(timeZone: string, now: number): string {
 
 export default function SettingsClientView({
   initialSettings,
+  initialPushConfiguration,
   loadError,
 }: SettingsClientViewProps): ReactElement {
   const { toast } = useToast();
@@ -264,6 +269,12 @@ export default function SettingsClientView({
           <SenderIdentificationCard
             settings={settings}
             onSaved={setSettings}
+            getAuthClient={getAuthClient}
+            appId={appId}
+          />
+
+          <PushNotificationsCard
+            initialConfiguration={initialPushConfiguration}
             getAuthClient={getAuthClient}
             appId={appId}
           />

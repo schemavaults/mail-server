@@ -10,7 +10,10 @@ import { AccessTokenCookieName } from "@schemavaults/auth-server-sdk";
 import type { ScopeDefinition } from "@schemavaults/auth-common/scopes";
 import { getAppId } from "@/lib/getAppId";
 import { API_KEY_PREFIX } from "@/lib/api-keys/API_KEY_PREFIX";
-import { MAIL_API_KEY_SCOPES } from "@/lib/mail-server-api-scopes";
+import {
+  MAIL_API_KEY_SCOPES,
+  SCHEDULER_SCOPES,
+} from "@/lib/mail-server-api-scopes";
 
 // The credentials this mail server's operations accept. The schemes only
 // DESCRIBE how a credential travels (they become the document's
@@ -51,6 +54,27 @@ export const mailApiKeyScheme = defineAuthScheme({
   challenge: 'Bearer realm="mail-server-api-key"',
 });
 
+/**
+ * The deployment's `CRON_SECRET`, presented by a scheduler (Vercel Cron, a
+ * GitHub Actions schedule, any cron) to run periodic work such as sending
+ * the admins' due push notification summaries. Accepted only by operations
+ * using {@link schedulerOrAdminAuth}.
+ */
+export const schedulerSecretScheme = defineAuthScheme({
+  name: "scheduler-secret",
+  title: "Scheduler secret (Bearer)",
+  description:
+    "The deployment's `CRON_SECRET` environment variable (at least 16 characters), sent as `Authorization: Bearer <CRON_SECRET>`, which is what Vercel Cron sends. " +
+    `Holds the API scopes ${SCHEDULER_SCOPES.map((scope) => `\`${scope.scope}\``).join(", ")} and no others. Refused while \`CRON_SECRET\` is unset.`,
+  securityScheme: {
+    type: "http",
+    scheme: "bearer",
+    description:
+      "The deployment's CRON_SECRET, for schedulers running periodic work.",
+  },
+  challenge: 'Bearer realm="scheduler"',
+});
+
 /** The admin access-token schemes, in the order they are tried. */
 const adminSchemes = [accessTokenBearerScheme, accessTokenCookieScheme] as const;
 
@@ -87,6 +111,26 @@ export function apiKeyOrAdminAuth(scope: ScopeDefinition, notes: string) {
   }
   return requireAuth({
     schemes: [mailApiKeyScheme, ...adminSchemes] as const,
+    routeGuard: "authenticated",
+    requiredScopes: [scope],
+    notes: `Access tokens must belong to an admin (other users get 403). ${notes}`,
+  });
+}
+
+/**
+ * Operations a scheduler (presenting the deployment's `CRON_SECRET`) may
+ * call, and admins too with a token granted `scope`. The secret is tried
+ * first; any other bearer credential falls through to the access-token
+ * schemes. `scope` must be one the scheduler holds (SCHEDULER_SCOPES).
+ */
+export function schedulerOrAdminAuth(scope: ScopeDefinition, notes: string) {
+  if (!SCHEDULER_SCOPES.some((held) => held.scope === scope.scope)) {
+    throw new TypeError(
+      `The scheduler does not hold the scope '${scope.scope}' (see SCHEDULER_SCOPES)!`,
+    );
+  }
+  return requireAuth({
+    schemes: [schedulerSecretScheme, ...adminSchemes] as const,
     routeGuard: "authenticated",
     requiredScopes: [scope],
     notes: `Access tokens must belong to an admin (other users get 403). ${notes}`,

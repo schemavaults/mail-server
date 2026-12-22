@@ -54,6 +54,19 @@ export class BrandingAssetsRegistry {
     return row ? this.parseRow(row) : null;
   }
 
+  /** The uploaded assets of the given kinds (in no particular order). */
+  public async getAssets(
+    asset_kinds: readonly BrandingAssetKind[],
+  ): Promise<BrandingAsset[]> {
+    if (asset_kinds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom("branding_assets")
+      .selectAll()
+      .where("asset_kind", "in", [...asset_kinds])
+      .execute();
+    return rows.map((row) => this.parseRow(row));
+  }
+
   public async listAssetMetadata(): Promise<readonly BrandingAssetMetadata[]> {
     const rows = await this.db
       .selectFrom("branding_assets")

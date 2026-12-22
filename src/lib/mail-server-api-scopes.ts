@@ -86,7 +86,7 @@ export const mailServerApiScopes = defineScopes({
   },
   brandingWrite: {
     scope: "mail:branding.write",
-    description: "Upload or remove the custom logo and favicon",
+    description: "Upload or remove the custom logo, favicon and app icon",
   },
   settingsRead: {
     scope: "mail:settings.read",
@@ -95,6 +95,16 @@ export const mailServerApiScopes = defineScopes({
   settingsWrite: {
     scope: "mail:settings.write",
     description: "Change the deployment settings",
+  },
+  notificationsRead: {
+    scope: "mail:notifications.read",
+    description:
+      "View your push notification devices and notification preferences",
+  },
+  notificationsWrite: {
+    scope: "mail:notifications.write",
+    description:
+      "Turn push notifications on or off for your devices, change your notification preferences and send yourself a test notification",
   },
 });
 
@@ -127,4 +137,14 @@ export const MAIL_API_KEY_SCOPES: readonly ScopeDefinition[] = [
   mailServerApiScopes.send,
   mailServerApiScopes.templatesRead,
   mailServerApiScopes.testEmailsRead,
+];
+
+/**
+ * The scopes a scheduler presenting the deployment's `CRON_SECRET` holds
+ * (see `schedulerOrAdminAuth`): sending the admins' due notification
+ * summaries, which changes nobody's settings and never notifies anyone more
+ * often than they chose.
+ */
+export const SCHEDULER_SCOPES: readonly ScopeDefinition[] = [
+  mailServerApiScopes.notificationsWrite,
 ];

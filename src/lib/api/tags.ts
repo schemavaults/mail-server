@@ -14,9 +14,11 @@ export const OPENAPI_TAGS = {
   adminBranding: "Admin: Branding",
   adminCors: "Admin: CORS",
   adminEmailSendLog: "Admin: Email Send Log",
+  adminPushNotifications: "Admin: Push Notifications",
   adminSettings: "Admin: Settings",
   adminTemplates: "Admin: Templates",
   adminTransports: "Admin: Transports",
+  scheduledJobs: "Scheduled Jobs",
 } as const;
 
 /** Tag descriptions for the document's top-level `tags` list. */
@@ -65,6 +67,11 @@ export const OPENAPI_TAG_DEFINITIONS: NonNullable<
       "Review outbound send attempts: when each email was delivered, or why it failed, and how many went through each transport over time (admin only).",
   },
   {
+    name: OPENAPI_TAGS.adminPushNotifications,
+    description:
+      "Push notifications to admins' devices (the installed app or a browser): the deployment's VAPID keys, your devices, a test notification, and your notification preferences, such as mailing-list sign-up summaries (admin only).",
+  },
+  {
     name: OPENAPI_TAGS.adminSettings,
     description:
       "Deployment-wide settings, such as the time zone admin pages show times in (admin only).",
@@ -76,5 +83,10 @@ export const OPENAPI_TAG_DEFINITIONS: NonNullable<
   {
     name: OPENAPI_TAGS.adminTransports,
     description: "Inspect configured mail transports (admin only).",
+  },
+  {
+    name: OPENAPI_TAGS.scheduledJobs,
+    description:
+      "Periodic work for a scheduler (Vercel Cron or any cron) presenting the deployment's CRON_SECRET; admins may run it too.",
   },
 ];

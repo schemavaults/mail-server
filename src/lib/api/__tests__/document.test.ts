@@ -7,6 +7,7 @@ import {
   accessTokenBearerScheme,
   accessTokenCookieScheme,
   mailApiKeyScheme,
+  schedulerSecretScheme,
 } from "../auth-schemes";
 
 /** Every documented operation: path → methods that must be present. */
@@ -23,6 +24,7 @@ const EXPECTED_PATHS: Record<string, string[]> = {
   "/api/test-emails": ["get"],
   "/api/test-emails/{test_email_id}": ["get"],
   "/api/branding/{asset_kind}": ["get"],
+  "/api/branding/app-icon/{size}": ["get"],
   "/api/admin/api-keys": ["get", "post"],
   "/api/admin/api-keys/{api_key_id}": ["patch", "delete"],
   "/api/admin/api-keys/{api_key_id}/allowlist": ["get", "post", "delete"],
@@ -35,6 +37,14 @@ const EXPECTED_PATHS: Record<string, string[]> = {
   "/api/admin/email-send-log": ["get"],
   "/api/admin/email-send-stats": ["get"],
   "/api/admin/settings": ["get", "patch"],
+  "/api/admin/push-notifications/vapid": ["get", "put", "delete"],
+  "/api/admin/push-notifications/subscriptions": ["get", "post"],
+  "/api/admin/push-notifications/subscriptions/{push_subscription_id}": [
+    "delete",
+  ],
+  "/api/admin/push-notifications/test": ["post"],
+  "/api/admin/push-notifications/preferences": ["get", "patch"],
+  "/api/cron/push-notification-summaries": ["get", "post"],
   "/api/admin/templates": ["get"],
   "/api/admin/templates/preview": ["get", "post"],
   "/api/admin/transports": ["get"],
@@ -140,6 +150,19 @@ describe("buildMailServerOpenApiDocument", () => {
       [accessTokenBearerScheme.name]: ["mail:send"],
     });
 
+    const summaries = operation("/api/cron/push-notification-summaries", "get");
+    expect(summaries[SCHEMAVAULTS_AUTH_EXTENSION]).toMatchObject({
+      public: false,
+      schemes: [
+        schedulerSecretScheme.name,
+        accessTokenBearerScheme.name,
+        accessTokenCookieScheme.name,
+      ],
+    });
+    expect(summaries.security).toContainEqual({
+      [schedulerSecretScheme.name]: ["mail:notifications.write"],
+    });
+
     const join = operation("/api/mailing-lists/join", "post");
     expect(join[SCHEMAVAULTS_AUTH_EXTENSION]).toMatchObject({ public: true });
     expect(join.security ?? []).toEqual([]);
@@ -197,6 +220,14 @@ describe("buildMailServerOpenApiDocument", () => {
       "EmailSendStatsGranularity",
       "DeploymentSettings",
       "UpdateDeploymentSettingsRequestBody",
+      "WebPushConfiguration",
+      "UpdateWebPushConfigurationRequestBody",
+      "PushSubscriptionSummary",
+      "SavePushSubscriptionRequestBody",
+      "PushDeliveryReport",
+      "PushNotificationPreferences",
+      "UpdatePushNotificationPreferencesRequestBody",
+      "PushNotificationSummariesRun",
     ]) {
       expect(schemas, `missing component schema ${expected}`).toContain(
         expected,

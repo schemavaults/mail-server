@@ -8,6 +8,12 @@ export { MailTransportSettingsRegistry } from "./MailTransportSettingsRegistry";
 export { EmailSendLogRegistry } from "./EmailSendLogRegistry";
 export { DeploymentSettingsRegistry } from "./DeploymentSettingsRegistry";
 export { UnsubscribeTokensRegistry } from "./UnsubscribeTokensRegistry";
+export { WebPushSettingsRegistry } from "./WebPushSettingsRegistry";
+export { PushSubscriptionsRegistry } from "./PushSubscriptionsRegistry";
+export type { SavePushSubscriptionInput } from "./PushSubscriptionsRegistry";
+export { PushNotificationPreferencesRegistry } from "./PushNotificationPreferencesRegistry";
+export type { WebPushConfiguration } from "./web-push-settings-table";
+export type { PushSubscriptionSummary } from "./push-subscriptions-table";
 export type {
   NewUnsubscribeToken,
   UnsubscribeByTokenResult,

@@ -11,6 +11,31 @@ const nextConfig: NextConfig = {
     // layout fails. See src/lib/build-time-branding.ts.
     MAIL_SERVER_BUILD_TIME_BRANDING: JSON.stringify(getBrandConfig()),
   },
+  // The app-icon renderer reads the bundled default icon from disk at
+  // request time (src/lib/pwa/app-icon.tsx); trace it into the function.
+  outputFileTracingIncludes: {
+    "/api/branding/app-icon/*": ["./public/media/icon.png"],
+  },
+  async headers() {
+    return [
+      {
+        // The service worker must never be served stale: browsers check it
+        // for updates on navigation, and a cached copy would delay them.
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Content-Type",
+            value: "application/javascript; charset=utf-8",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       // Tools that request /favicon.ico blindly (without reading the page's

@@ -23,6 +23,7 @@ import { listEmailTemplates } from "@/app/api/templates/operations";
 import { listTestEmails } from "@/app/api/test-emails/operations";
 import { getTestEmail } from "@/app/api/test-emails/[test_email_id]/operations";
 import { getBrandingAsset } from "@/app/api/branding/[asset_kind]/operations";
+import { getAppIcon } from "@/app/api/branding/app-icon/[size]/operations";
 import { listApiKeys, createApiKey } from "@/app/api/admin/api-keys/operations";
 import {
   updateApiKey,
@@ -68,6 +69,25 @@ import {
   previewTemplateWithSampleProps,
   previewTemplate,
 } from "@/app/api/admin/templates/preview/operations";
+import {
+  getWebPushConfiguration,
+  updateWebPushConfiguration,
+  removeWebPushConfiguration,
+} from "@/app/api/admin/push-notifications/vapid/operations";
+import {
+  listPushSubscriptions,
+  savePushSubscription,
+} from "@/app/api/admin/push-notifications/subscriptions/operations";
+import { removePushSubscription } from "@/app/api/admin/push-notifications/subscriptions/[push_subscription_id]/operations";
+import { sendTestPushNotification } from "@/app/api/admin/push-notifications/test/operations";
+import {
+  getPushNotificationPreferences,
+  updatePushNotificationPreferences,
+} from "@/app/api/admin/push-notifications/preferences/operations";
+import {
+  runPushNotificationSummaries,
+  runPushNotificationSummariesPost,
+} from "@/app/api/cron/push-notification-summaries/operations";
 import { listTransports } from "@/app/api/admin/transports/operations";
 import { updateTransport } from "@/app/api/admin/transports/[transport_id]/operations";
 
@@ -85,6 +105,7 @@ export const MAIL_SERVER_OPERATIONS: readonly AnyOperationDefinition[] = [
   listTestEmails,
   getTestEmail,
   getBrandingAsset,
+  getAppIcon,
   listApiKeys,
   createApiKey,
   updateApiKey,
@@ -110,6 +131,17 @@ export const MAIL_SERVER_OPERATIONS: readonly AnyOperationDefinition[] = [
   getEmailSendStats,
   getDeploymentSettings,
   updateDeploymentSettings,
+  getWebPushConfiguration,
+  updateWebPushConfiguration,
+  removeWebPushConfiguration,
+  listPushSubscriptions,
+  savePushSubscription,
+  removePushSubscription,
+  sendTestPushNotification,
+  getPushNotificationPreferences,
+  updatePushNotificationPreferences,
+  runPushNotificationSummaries,
+  runPushNotificationSummariesPost,
   listTemplateIds,
   previewTemplateWithSampleProps,
   previewTemplate,

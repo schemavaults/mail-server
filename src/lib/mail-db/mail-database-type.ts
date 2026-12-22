@@ -15,6 +15,9 @@ import type { PendingSubscriptionsTable } from "./pending-subscriptions-table";
 import type { TestEmailAttachmentsTable } from "./test-email-attachments-table";
 import type { TestEmailsTable } from "./test-emails-table";
 import type { MailingListUnsubscribeTokensTable } from "./unsubscribe-tokens-table";
+import type { PushNotificationPreferencesTable } from "./push-notification-preferences-table";
+import type { PushSubscriptionsTable } from "./push-subscriptions-table";
+import type { WebPushSettingsTable } from "./web-push-settings-table";
 
 export type MailDatabase = {
   mailing_lists: MailingListsTable;
@@ -34,4 +37,7 @@ export type MailDatabase = {
   email_send_log: EmailSendLogTable;
   deployment_settings: DeploymentSettingsTable;
   mailing_list_unsubscribe_tokens: MailingListUnsubscribeTokensTable;
+  web_push_settings: WebPushSettingsTable;
+  push_subscriptions: PushSubscriptionsTable;
+  push_notification_preferences: PushNotificationPreferencesTable;
 };

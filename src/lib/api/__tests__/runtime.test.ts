@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, mock } from "bun:test";
 import { OperationError } from "@schemavaults/openapi-operations";
 // The real helpers behind the mocked SDK entry point below (imported from
 // its implementation files, which the mock does not replace): mock.module is
@@ -129,6 +129,35 @@ const reconfirm = await import("@/app/api/mailing-lists/reconfirm/route");
 const adminBranding = await import(
   "@/app/api/admin/branding/[asset_kind]/route"
 );
+// The summaries dispatcher reads the database; the scheduler tests below
+// only check who may run it.
+const summaryRuns: number[] = [];
+mock.module("@/lib/push-notifications/server", () => ({
+  scheduleMailingListJoinDigests: () => undefined,
+  runMailingListJoinDigests: async () => {
+    summaryRuns.push(Date.now());
+    return {
+      configured: true,
+      candidates: 1,
+      due: 1,
+      notified: 1,
+      devices_delivered: 2,
+      devices_failed: 0,
+      devices_removed: 0,
+    };
+  },
+}));
+const pushSummaries = await import(
+  "@/app/api/cron/push-notification-summaries/route"
+);
+const pushVapid = await import("@/app/api/admin/push-notifications/vapid/route");
+const pushSubscriptions = await import(
+  "@/app/api/admin/push-notifications/subscriptions/route"
+);
+const pushPreferences = await import(
+  "@/app/api/admin/push-notifications/preferences/route"
+);
+const pushTest = await import("@/app/api/admin/push-notifications/test/route");
 const { serveOperations } = await import("../app");
 const { apiKeyIdOf } = await import("../define-operation");
 const { mailApiKeyScheme, accessTokenBearerScheme, apiKeyOrAdminAuth } =
@@ -393,6 +422,216 @@ describe("deployment settings", () => {
     });
     expect(status).toBe(400);
     expect(body.error).toBe("validation_error");
+  });
+});
+
+describe("push notification summaries (scheduler)", () => {
+  const CRON_SECRET = "a-scheduler-secret-of-32-characters";
+  const original = process.env.CRON_SECRET;
+  afterEach(() => {
+    if (original === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = original;
+  });
+
+  it("run for a scheduler presenting CRON_SECRET, by GET (Vercel Cron) or POST", async () => {
+    process.env.CRON_SECRET = CRON_SECRET;
+    const before = summaryRuns.length;
+    const get = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", { token: CRON_SECRET }),
+    );
+    expect(get.status).toBe(200);
+    expect(await json(get)).toMatchObject({
+      success: true,
+      data: { notified: 1 },
+      message: "Sent 1 summary.",
+    });
+    const post = await pushSummaries.POST(
+      request("/api/cron/push-notification-summaries", {
+        method: "POST",
+        token: CRON_SECRET,
+      }),
+    );
+    expect(post.status).toBe(200);
+    expect(summaryRuns.length).toBe(before + 2);
+  });
+
+  it("refuse a wrong secret, and every secret while CRON_SECRET is unset or short", async () => {
+    process.env.CRON_SECRET = CRON_SECRET;
+    const wrong = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", {
+        token: `${CRON_SECRET}x`,
+      }),
+    );
+    expect(wrong.status).toBe(401);
+
+    delete process.env.CRON_SECRET;
+    const unset = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", { token: CRON_SECRET }),
+    );
+    expect(unset.status).toBe(401);
+
+    process.env.CRON_SECRET = "short-secret";
+    const short = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", {
+        token: "short-secret",
+      }),
+    );
+    expect(short.status).toBe(401);
+  });
+
+  it("let admins run it too, with the notifications scope", async () => {
+    const admin = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", { token: ADMIN_TOKEN }),
+    );
+    expect(admin.status).toBe(200);
+    const unscoped = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", {
+        token: TEMPLATES_ONLY_ADMIN_TOKEN,
+      }),
+    );
+    expect(unscoped.status).toBe(403);
+    const user = await pushSummaries.GET(
+      request("/api/cron/push-notification-summaries", { token: USER_TOKEN }),
+    );
+    expect(user.status).toBe(403);
+  });
+
+  it("do not accept the scheduler secret anywhere else", async () => {
+    process.env.CRON_SECRET = CRON_SECRET;
+    const res = await pushPreferences.GET(
+      request("/api/admin/push-notifications/preferences", {
+        token: CRON_SECRET,
+      }),
+    );
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("push notification settings and devices", () => {
+  async function send(
+    handler: (req: Request) => Response | Promise<Response>,
+    path: string,
+    method: string,
+    body: unknown,
+    token: string = ADMIN_TOKEN,
+  ) {
+    const res = await handler(
+      request(path, {
+        method,
+        token,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: res.status, body: await json(res) };
+  }
+
+  it("need the settings scopes for the VAPID configuration", async () => {
+    const res = await pushVapid.GET(
+      request("/api/admin/push-notifications/vapid", {
+        token: TEMPLATES_ONLY_ADMIN_TOKEN,
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await json(res)).toMatchObject({ error: "insufficient_scope" });
+    const { status } = await send(
+      pushVapid.PUT,
+      "/api/admin/push-notifications/vapid",
+      "PUT",
+      { keys: { action: "generate" } },
+      USER_TOKEN,
+    );
+    expect(status).toBe(403);
+  });
+
+  it("refuse a VAPID update that changes nothing, a bad subject or keys that do not match", async () => {
+    const path = "/api/admin/push-notifications/vapid";
+    expect((await send(pushVapid.PUT, path, "PUT", {})).body.error).toBe(
+      "nothing_to_update",
+    );
+    expect(
+      (await send(pushVapid.PUT, path, "PUT", { subject: "ops@example.com" }))
+        .body.error,
+    ).toBe("validation_error");
+    const { generateVapidKeyPair } = await import("@/lib/web-push/vapid");
+    const [a, b] = [await generateVapidKeyPair(), await generateVapidKeyPair()];
+    const mismatched = await send(pushVapid.PUT, path, "PUT", {
+      keys: {
+        action: "import",
+        public_key: a.publicKey,
+        private_key: b.privateKey,
+      },
+    });
+    expect(mismatched.status).toBe(400);
+    expect(mismatched.body.error).toBe("invalid_vapid_keys");
+  });
+
+  it("refuse device endpoints that are not a public https push service", async () => {
+    const keys = {
+      p256dh: "BNbxGYNMhEIi9zrneh7mqV4oUanjLUK3m-mYZBc62frMKrEoMk88r3Lk596T0ck9xlT-aok0d4o5DXRYUHAaE5o",
+      auth: "tBHItJI5svbpez7KI4CCXg",
+    };
+    for (const endpoint of [
+      "http://fcm.googleapis.com/fcm/send/x",
+      "https://127.0.0.1/push",
+      "https://[::1]/push",
+      "https://localhost/push",
+      "https://metadata.internal/push",
+    ]) {
+      const { status, body } = await send(
+        pushSubscriptions.POST,
+        "/api/admin/push-notifications/subscriptions",
+        "POST",
+        { endpoint, keys },
+      );
+      expect(status, endpoint).toBe(400);
+      expect(body.error).toBe("validation_error");
+    }
+  });
+
+  it("refuse subscription keys that are not a P-256 key and a 16-byte secret", async () => {
+    const { status, body } = await send(
+      pushSubscriptions.POST,
+      "/api/admin/push-notifications/subscriptions",
+      "POST",
+      {
+        endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+        keys: { p256dh: "AAAA", auth: "AAAA" },
+      },
+    );
+    expect(status).toBe(400);
+    expect(body.error).toBe("invalid_subscription_keys");
+  });
+
+  it("refuse preferences that change nothing or are not a known frequency", async () => {
+    const path = "/api/admin/push-notifications/preferences";
+    expect(
+      (await send(pushPreferences.PATCH, path, "PATCH", {})).body.error,
+    ).toBe("nothing_to_update");
+    expect(
+      (
+        await send(pushPreferences.PATCH, path, "PATCH", {
+          mailing_list_joins: { frequency: "every-minute" },
+        })
+      ).body.error,
+    ).toBe("validation_error");
+  });
+
+  it("need the notifications scope for devices and test notifications", async () => {
+    const list = await pushSubscriptions.GET(
+      request("/api/admin/push-notifications/subscriptions", {
+        token: UNSCOPED_ADMIN_TOKEN,
+      }),
+    );
+    expect(list.status).toBe(403);
+    const { status } = await send(
+      pushTest.POST,
+      "/api/admin/push-notifications/test",
+      "POST",
+      {},
+      TEMPLATES_ONLY_ADMIN_TOKEN,
+    );
+    expect(status).toBe(403);
   });
 });
 

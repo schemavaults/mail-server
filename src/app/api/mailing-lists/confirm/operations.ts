@@ -14,6 +14,7 @@ import { ServerlessDatabase } from "@/lib/ServerlessDatabase";
 import { MailingListRegistry } from "@/lib/mail-db";
 import { hashApiKey } from "@/lib/api-keys/hashApiKey";
 import { buildSubscriberConsentRecord } from "@/lib/mailing-list-compliance/consent";
+import { scheduleMailingListJoinDigests } from "@/lib/push-notifications/server";
 
 /**
  * 400 message for a link that does not match a pending subscription. The
@@ -95,8 +96,10 @@ export const confirmSubscription = defineOperation({
         );
       }
 
+      let joined = false;
       try {
         await registry.joinMailingList(pending.mailing_list_id, pending.email);
+        joined = true;
       } catch (joinErr: unknown) {
         // Most likely the address is already in `subscribers`: a prior
         // confirmation we raced with, or an existing member confirming an
@@ -125,6 +128,10 @@ export const confirmSubscription = defineOperation({
         pending.pending_subscription_id,
         now,
       );
+
+      // A new member: after responding, send admins the sign-up summaries
+      // that are due (their push notification preferences).
+      if (joined) scheduleMailingListJoinDigests();
 
       return confirmed(pending.mailing_list_id, pending.email);
     } catch (e: unknown) {

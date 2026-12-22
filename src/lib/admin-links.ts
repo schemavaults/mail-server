@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bell,
   BookTemplate,
   Bot,
   ChartColumnStacked,
@@ -81,12 +82,17 @@ export const ADMIN_LINKS: readonly AdminLink[] = [
   },
   {
     href: "/admin/branding",
-    label: "Customize branding (logo & favicon)",
+    label: "Customize branding (logo, favicon & app icon)",
     icon: Palette,
   },
   {
+    href: "/admin/notifications",
+    label: "Push notifications & app install",
+    icon: Bell,
+  },
+  {
     href: "/admin/settings",
-    label: "Deployment settings (time zone)",
+    label: "Deployment settings (time zone, sender, push)",
     icon: Settings,
   },
 ];

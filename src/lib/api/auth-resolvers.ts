@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   isOperationError,
   OperationError,
@@ -14,7 +15,10 @@ import {
 } from "@schemavaults/auth-server-sdk/openapi-operations";
 import { formatScope } from "@schemavaults/auth-common/scopes";
 import { getAppId } from "@/lib/getAppId";
-import { MAIL_API_KEY_SCOPES } from "@/lib/mail-server-api-scopes";
+import {
+  MAIL_API_KEY_SCOPES,
+  SCHEDULER_SCOPES,
+} from "@/lib/mail-server-api-scopes";
 import { extractBearerToken } from "@/lib/api-keys/extractBearerToken";
 import { API_KEY_PREFIX } from "@/lib/api-keys/API_KEY_PREFIX";
 import { validateApiKeyFromRequest } from "@/lib/api-keys/validateApiKeyFromRequest";
@@ -23,6 +27,7 @@ import {
   accessTokenBearerScheme,
   accessTokenCookieScheme,
   mailApiKeyScheme,
+  schedulerSecretScheme,
 } from "./auth-schemes";
 import type { MailServerUser } from "./define-operation";
 
@@ -123,6 +128,48 @@ const resolveMailApiKey: MailServerAuthResolver = async (c, scheme) => {
   } satisfies AuthPrincipal<MailServerUser>;
 };
 
+/** Shortest `CRON_SECRET` accepted (Vercel's own recommendation). */
+export const MIN_CRON_SECRET_LENGTH = 16;
+
+/** The space-delimited scope of the scheduler principal. */
+const SCHEDULER_SCOPE: string = formatScope(SCHEDULER_SCOPES);
+
+/** Constant-time string comparison (of SHA-256 digests, so equal length). */
+function secretsEqual(a: string, b: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(a), digest(b));
+}
+
+/**
+ * Resolves the deployment's `CRON_SECRET` presented as a bearer token, for
+ * schedulers. Any other (or no) bearer credential yields null, so the
+ * access-token resolvers get their turn (and refuse it if it is not a
+ * valid token). Without a `CRON_SECRET` of at least 16 characters nothing
+ * resolves here.
+ */
+export const resolveSchedulerSecret: MailServerAuthResolver = async (
+  c,
+  scheme,
+) => {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) return null;
+  if (secret.length < MIN_CRON_SECRET_LENGTH) {
+    console.warn(
+      `CRON_SECRET is shorter than ${MIN_CRON_SECRET_LENGTH} characters, so schedulers are refused. Set a longer random secret.`,
+    );
+    return null;
+  }
+  const token = extractBearerToken(c.req.raw);
+  if (token === null || !secretsEqual(token, secret)) return null;
+  return {
+    scheme: scheme.name,
+    user: null,
+    isAdmin: false,
+    scope: SCHEDULER_SCOPE,
+    clientId: "scheduler",
+  } satisfies AuthPrincipal<MailServerUser>;
+};
+
 /** Credential resolvers for every scheme in ./auth-schemes.ts. */
 export const mailServerAuthResolvers: AuthResolvers<MailServerUser, undefined> =
   {
@@ -133,4 +180,5 @@ export const mailServerAuthResolvers: AuthResolvers<MailServerUser, undefined> =
       accessTokenCookieScheme.name,
     ),
     [mailApiKeyScheme.name]: resolveMailApiKey,
+    [schedulerSecretScheme.name]: resolveSchedulerSecret,
   };

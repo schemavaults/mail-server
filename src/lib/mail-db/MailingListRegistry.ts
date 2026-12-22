@@ -544,4 +544,40 @@ export class MailingListRegistry implements IMailingListRegistry {
     }
     return parsed.data;
   }
+
+  /**
+   * How many addresses joined each list with `after < subscribe_time <=
+   * until` (a confirmed double opt-in adds the SUBSCRIBERS row), for the
+   * lists in `mailing_list_ids` (every list when null). Lists nobody joined
+   * are left out. Used by the admins' sign-up summary notifications.
+   */
+  public async countJoinsByMailingList(
+    after: number,
+    until: number,
+    mailing_list_ids: readonly string[] | null,
+  ): Promise<
+    readonly { mailing_list_id: string; name: string; joined: number }[]
+  > {
+    if (mailing_list_ids !== null && mailing_list_ids.length === 0) return [];
+    let query = this.db
+      .selectFrom("subscribers as s")
+      .innerJoin("mailing_lists as l", "l.mailing_list_id", "s.mailing_list_id")
+      .select((eb) => [
+        "s.mailing_list_id",
+        "l.name",
+        eb.fn.countAll<number | string>().as("joined"),
+      ])
+      .where("s.subscribe_time", ">", after)
+      .where("s.subscribe_time", "<=", until)
+      .groupBy(["s.mailing_list_id", "l.name"]);
+    if (mailing_list_ids !== null) {
+      query = query.where("s.mailing_list_id", "in", [...mailing_list_ids]);
+    }
+    const rows = await query.execute();
+    return rows.map((row) => ({
+      mailing_list_id: row.mailing_list_id,
+      name: row.name,
+      joined: Number(row.joined),
+    }));
+  }
 }
