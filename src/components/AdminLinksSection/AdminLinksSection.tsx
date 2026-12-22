@@ -15,6 +15,9 @@ export default function AdminLinksSection({
 }: AdminLinksSectionProps): ReactElement {
   const linkButtonClassname: string = cn(
     "flex flex-row flex-nowrap gap-2 items-center justify-start",
+    // Labels wrap (with the button growing to fit) instead of overflowing
+    // a phone's width.
+    "h-auto min-h-10 whitespace-normal text-left",
   );
 
   const currentHref = renderLocation === "homepage" ? "/" : "/admin";
@@ -23,29 +26,29 @@ export default function AdminLinksSection({
   return (
     <section
       className={cn(
-        "w-full max-w-[90vw]",
-        "flex flex-col md:flex-row",
-        "flex-nowrap md:flex-wrap",
-        "gap-4",
-        "items-center justify-center",
+        "w-full",
+        // Phones: one full-width button per row. From md up: centered rows.
+        "flex flex-col md:flex-row md:flex-wrap",
+        "items-stretch md:items-center md:justify-center",
+        "gap-3 md:gap-4",
         "my-4",
         "px-4 md:px-8 lg:px-16 xl:px-24",
       )}
     >
       {links.map(({ href, label, icon: Icon }) => (
-        <Link key={href} href={href}>
-          <Button className={linkButtonClassname}>
-            <Icon className="h-4 w-4" />
+        <Button key={href} asChild className={linkButtonClassname}>
+          <Link href={href}>
+            <Icon className="h-4 w-4 shrink-0" />
             {label}
-          </Button>
-        </Link>
-      ))}
-      <Link href="/auth/logout">
-        <Button className={linkButtonClassname}>
-          <LogOut className="h-4 w-4" />
-          Log out
+          </Link>
         </Button>
-      </Link>
+      ))}
+      <Button asChild className={linkButtonClassname}>
+        <Link href="/auth/logout">
+          <LogOut className="h-4 w-4 shrink-0" />
+          Log out
+        </Link>
+      </Button>
     </section>
   );
 }
