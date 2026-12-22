@@ -294,6 +294,7 @@ describe("web app manifest", () => {
   it("points every icon at the rendered app icon, versioned", () => {
     const manifest = buildWebAppManifest(getPwaConfig("Acme", {}), 1234);
     expect(manifest.start_url).toBe(PWA_START_URL);
+    expect(PWA_START_URL).toBe("/");
     expect(manifest.display).toBe("standalone");
     expect(manifest.icons).toContainEqual({
       src: "/api/branding/app-icon/512?variant=maskable&v=1234",
