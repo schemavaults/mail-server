@@ -1,7 +1,9 @@
 import "server-only";
 
-import nodemailer, { type Transporter } from "nodemailer";
-import type SMTPTransport from "nodemailer/lib/smtp-transport";
+import nodemailer, {
+  type SMTPSentMessageInfo,
+  type Transporter,
+} from "nodemailer";
 import type { ISmtpTransportConfig } from "./loadMailTransportConfig";
 import type {
   IMailTransport,
@@ -21,11 +23,11 @@ import type {
 export class SmtpMailTransport implements IMailTransport {
   public readonly kind = "smtp" as const;
 
-  private readonly transporter: Transporter<SMTPTransport.SentMessageInfo>;
+  private readonly transporter: Transporter<SMTPSentMessageInfo>;
 
   public constructor(
     config: ISmtpTransportConfig,
-    transporter?: Transporter<SMTPTransport.SentMessageInfo>,
+    transporter?: Transporter<SMTPSentMessageInfo>,
   ) {
     this.transporter =
       transporter ??
